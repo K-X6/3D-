@@ -144,5 +144,8 @@ test.describe('reduced motion', () => {
     await page.waitForTimeout(300);
     const after = await page.evaluate(() => window.__citySceneDebug.getFlowOpacities());
     expect(after).toEqual(before.opacities);
+
+    await page.getByRole('button', { name: '夜晚' }).click();
+    await expect(page.locator('.detail-panel')).toBeVisible();
   });
 });
