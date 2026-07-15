@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
 import http from 'node:http';
+import net from 'node:net';
 import process from 'node:process';
 
 const host = '127.0.0.1';
-const port = 5173;
+const port = await getFreePort();
 const url = `http://${host}:${port}`;
 
 const vite = spawn(
@@ -19,6 +20,18 @@ vite.on('exit', (code, signal) => {
   viteExit = { code, signal };
 });
 
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on('error', reject);
+    server.listen(0, host, () => {
+      const address = server.address();
+      server.close(() => resolve(address.port));
+    });
+  });
+}
+
 function waitForServer() {
   return new Promise((resolve, reject) => {
     const deadline = Date.now() + 120000;
@@ -30,8 +43,18 @@ function waitForServer() {
       }
 
       const request = http.get(url, (response) => {
-        response.resume();
-        resolve();
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk) => {
+          body += chunk;
+        });
+        response.on('end', () => {
+          if (response.statusCode === 200 && body.includes('3D 城市热力可视化')) {
+            resolve();
+            return;
+          }
+          setTimeout(check, 250);
+        });
       });
 
       request.on('error', (error) => {
@@ -50,7 +73,11 @@ function waitForServer() {
 function runPlaywright() {
   const args = ['./node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(2)];
   return new Promise((resolve) => {
-    const runner = spawn(process.execPath, args, { stdio: 'inherit', shell: false });
+    const runner = spawn(process.execPath, args, {
+      stdio: 'inherit',
+      shell: false,
+      env: { ...process.env, E2E_PORT: String(port) }
+    });
     runner.on('exit', (code) => resolve(code ?? 1));
   });
 }
