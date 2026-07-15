@@ -13,12 +13,22 @@ const vite = spawn(
 );
 
 let shuttingDown = false;
+let viteExit = null;
+
+vite.on('exit', (code, signal) => {
+  viteExit = { code, signal };
+});
 
 function waitForServer() {
   return new Promise((resolve, reject) => {
     const deadline = Date.now() + 120000;
 
     function check() {
+      if (viteExit) {
+        reject(new Error(`Vite exited before ${url} became ready (code ${viteExit.code}, signal ${viteExit.signal})`));
+        return;
+      }
+
       const request = http.get(url, (response) => {
         response.resume();
         resolve();
