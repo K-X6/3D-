@@ -50,3 +50,255 @@ body {
   height: 100%;
   touch-action: none;
 }
+
+.dashboard-layer {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 24px;
+}
+
+.dashboard-layer button,
+.detail-panel,
+.time-control {
+  pointer-events: auto;
+}
+
+.hud-header {
+  max-width: 560px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: #79f6ff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+h1,
+h2,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  margin-bottom: 14px;
+  font-size: clamp(26px, 4vw, 46px);
+  line-height: 1.08;
+}
+
+h2 {
+  margin-bottom: 10px;
+  font-size: 22px;
+}
+
+.metric-strip,
+.detail-panel,
+.time-control {
+  border: 1px solid rgba(121, 246, 255, 0.24);
+  background: rgba(4, 15, 28, 0.72);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(18px);
+}
+
+.metric-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+}
+
+.metric-strip span {
+  display: grid;
+  gap: 2px;
+  min-width: 116px;
+  color: #aac8da;
+  font-size: 12px;
+}
+
+.metric-strip strong {
+  color: #ffffff;
+  font-size: 20px;
+}
+
+.detail-panel {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: min(360px, calc(100vw - 48px));
+  max-height: calc(100dvh - 148px);
+  overflow: auto;
+  padding: 18px;
+  border-radius: 8px;
+}
+
+.summary-text {
+  color: #c7d8e6;
+  line-height: 1.55;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.detail-grid div {
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.detail-grid dt {
+  color: #94adc0;
+  font-size: 12px;
+}
+
+.detail-grid dd {
+  margin: 5px 0 0;
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.district-list,
+.panel-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.district-button,
+.tool-button,
+.time-button {
+  min-height: 44px;
+  border: 1px solid rgba(121, 246, 255, 0.22);
+  border-radius: 8px;
+  background: rgba(10, 31, 51, 0.76);
+  color: #eef7ff;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
+}
+
+.district-button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.district-button:hover,
+.tool-button:hover,
+.time-button:hover {
+  border-color: rgba(121, 246, 255, 0.72);
+  background: rgba(21, 60, 88, 0.86);
+}
+
+.district-button:focus-visible,
+.tool-button:focus-visible,
+.time-button:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+}
+
+.panel-actions {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 14px;
+}
+
+.panel-actions .tool-button:last-child {
+  grid-column: 1 / -1;
+}
+
+.time-control {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  display: flex;
+  gap: 8px;
+  width: min(520px, calc(100vw - 48px));
+  padding: 8px;
+  border-radius: 8px;
+  transform: translateX(-50%);
+}
+
+.time-button {
+  flex: 1;
+  padding: 0 12px;
+}
+
+.time-button.is-active {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.22);
+  color: #fff3d8;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 760px) {
+  body {
+    overflow: hidden;
+  }
+
+  .app-shell {
+    min-height: 640px;
+  }
+
+  .dashboard-layer {
+    padding: 14px;
+  }
+
+  .hud-header {
+    max-width: calc(100vw - 28px);
+  }
+
+  h1 {
+    font-size: 28px;
+  }
+
+  .metric-strip {
+    display: none;
+  }
+
+  .detail-panel {
+    top: auto;
+    right: 14px;
+    bottom: 86px;
+    left: 14px;
+    width: auto;
+    max-height: 42dvh;
+    padding: 14px;
+  }
+
+  .time-control {
+    bottom: 14px;
+    width: calc(100vw - 28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+  }
+}
