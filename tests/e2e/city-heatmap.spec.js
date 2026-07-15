@@ -77,6 +77,24 @@ test('页面显示 3D 城市仪表盘并支持时间切换', async ({ page }) =>
   await expect(page.getByRole('button', { name: '傍晚' })).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();
 
+  const layout = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    width: window.innerWidth,
+    visibleButtonHeights: [...document.querySelectorAll('button')]
+      .map((button) => {
+        const rect = button.getBoundingClientRect();
+        return {
+          height: rect.height,
+          visible: rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+        };
+      })
+      .filter((item) => item.visible)
+      .map((item) => item.height)
+  }));
+  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.width);
+  expect(layout.visibleButtonHeights).not.toHaveLength(0);
+  expect(layout.visibleButtonHeights.every((height) => height >= 44)).toBe(true);
+
   const before = await page.locator('.detail-panel').innerText();
   await page.getByRole('button', { name: '傍晚' }).click();
   const after = await page.locator('.detail-panel').innerText();
@@ -104,27 +122,10 @@ test('3D canvas renders varied pixels and saves visual evidence', async ({ page 
 
 test('clicking a rendered building selects its district', async ({ page }) => {
   await page.goto('/');
-  const point = await page.evaluate(() => window.__citySceneDebug.getDistrictScreenPoint('innovation'));
+  const point = await page.evaluate(() => window.__citySceneDebug.getDistrictScreenPoint('central'));
 
   await page.locator('canvas').click({ position: point });
-  await expect(page.locator('.detail-panel')).toContainText('创新园区');
-});
-
-test('mobile viewport has no horizontal overflow and touch targets are at least 44px tall', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'mobile', 'Mobile-specific viewport assertions');
-  await page.goto('/');
-
-  const viewport = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, width: window.innerWidth }));
-  expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.width);
-
-  const visibleControlHeights = await page.locator('button').evaluateAll((buttons) =>
-    buttons
-      .map((button) => button.getBoundingClientRect())
-      .filter((rect) => rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight)
-      .map((rect) => rect.height)
-  );
-  expect(visibleControlHeights).not.toHaveLength(0);
-  expect(visibleControlHeights.every((height) => height >= 44)).toBe(true);
+  await expect(page.locator('.detail-panel')).toContainText('中央商务区');
 });
 
 test.describe('reduced motion', () => {

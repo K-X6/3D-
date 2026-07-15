@@ -1,0 +1,75 @@
+import { spawn } from 'node:child_process';
+import http from 'node:http';
+import process from 'node:process';
+
+const host = '127.0.0.1';
+const port = 5173;
+const url = `http://${host}:${port}`;
+
+const vite = spawn(
+  process.execPath,
+  ['./node_modules/vite/bin/vite.js', '--host', host, '--port', String(port), '--strictPort'],
+  { stdio: 'inherit', shell: false }
+);
+
+let shuttingDown = false;
+
+function waitForServer() {
+  return new Promise((resolve, reject) => {
+    const deadline = Date.now() + 120000;
+
+    function check() {
+      const request = http.get(url, (response) => {
+        response.resume();
+        resolve();
+      });
+
+      request.on('error', (error) => {
+        if (Date.now() > deadline) {
+          reject(error);
+          return;
+        }
+        setTimeout(check, 250);
+      });
+    }
+
+    check();
+  });
+}
+
+function runPlaywright() {
+  const args = ['./node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(2)];
+  return new Promise((resolve) => {
+    const runner = spawn(process.execPath, args, { stdio: 'inherit', shell: false });
+    runner.on('exit', (code) => resolve(code ?? 1));
+  });
+}
+
+function stopServer() {
+  if (shuttingDown) {
+    return Promise.resolve();
+  }
+  shuttingDown = true;
+
+  if (process.platform === 'win32') {
+    return new Promise((resolve) => {
+      const killer = spawn('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' });
+      killer.on('exit', () => resolve());
+      killer.on('error', () => resolve());
+    });
+  }
+
+  vite.kill('SIGTERM');
+  return Promise.resolve();
+}
+
+try {
+  await waitForServer();
+  const code = await runPlaywright();
+  await stopServer();
+  process.exit(code);
+} catch (error) {
+  console.error(error);
+  await stopServer();
+  process.exit(1);
+}
