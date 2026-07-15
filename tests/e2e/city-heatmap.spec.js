@@ -85,8 +85,8 @@ test('页面显示 3D 城市仪表盘并支持时间切换', async ({ page }) =>
 
 test('可以通过控件选择区域并重置视角', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /活力商业街/ }).click();
-  await expect(page.locator('.detail-panel')).toContainText('活力商业街');
+  await page.getByRole('button', { name: /创新园区/ }).click();
+  await expect(page.locator('.detail-panel')).toContainText('创新园区');
   await page.getByRole('button', { name: '重置视角' }).click();
   await expect(page.locator('canvas')).toBeVisible();
 });
@@ -120,11 +120,20 @@ test('mobile viewport has no horizontal overflow and touch targets are at least 
 });
 
 test.describe('reduced motion', () => {
-  test.use({ reducedMotion: 'reduce' });
-
-  test('uses the browser reduced-motion preference', async ({ page }) => {
+  test('keeps flow-line opacities stable', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await expect(page.locator('canvas')).toBeVisible();
     expect(await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+
+    const before = await page.evaluate(() => ({
+      reducedMotion: window.__citySceneDebug.reducedMotion,
+      opacities: window.__citySceneDebug.getFlowOpacities()
+    }));
+    expect(before.reducedMotion).toBe(true);
+    expect(before.opacities).not.toHaveLength(0);
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => window.__citySceneDebug.getFlowOpacities());
+    expect(after).toEqual(before.opacities);
   });
 });

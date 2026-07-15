@@ -32,6 +32,11 @@ const cityScene = new CityScene({
   }
 });
 
+window.__citySceneDebug = Object.freeze({
+  reducedMotion: cityScene.reducedMotion,
+  getFlowOpacities: () => cityScene.getFlowOpacities()
+});
+
 function selectDistrict(districtId) {
   state.selectedDistrictId = districtId;
   cityScene.selectDistrict(districtId);

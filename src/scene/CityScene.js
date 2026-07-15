@@ -139,6 +139,10 @@ export class CityScene {
     this.controls.update();
   }
 
+  getFlowOpacities() {
+    return this.flowGroup.children.map((line) => line.material.opacity);
+  }
+
   animate() {
     if (!this.reducedMotion) {
       this.flowGroup.children.forEach((line, index) => {
