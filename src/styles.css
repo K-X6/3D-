@@ -1,0 +1,45 @@
+:root {
+  color-scheme: dark;
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  background: #06111f;
+  color: #eef7ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+}
+
+.app-shell {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 560px;
+  background: radial-gradient(circle at 50% 15%, #102b44 0, #06111f 48%, #030812 100%);
+}
+
+.scene-host {
+  position: absolute;
+  inset: 0;
+}
+
+.loading-panel {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #b9d8ec;
+  font-size: 16px;
+}
