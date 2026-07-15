@@ -12,6 +12,8 @@ export class CityScene {
     this.selectedDistrictId = null;
     this.pointer = new THREE.Vector2();
     this.raycaster = new THREE.Raycaster();
+    this.pointerDownPosition = null;
+    this.pointerDownId = null;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#06111f');
@@ -46,8 +48,12 @@ export class CityScene {
     this.animate = this.animate.bind(this);
     this.handleResize = this.handleResize.bind(this);
     this.handlePointerDown = this.handlePointerDown.bind(this);
+    this.handlePointerUp = this.handlePointerUp.bind(this);
+    this.handlePointerCancel = this.handlePointerCancel.bind(this);
     window.addEventListener('resize', this.handleResize);
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.addEventListener('pointercancel', this.handlePointerCancel);
     this.animationId = requestAnimationFrame(this.animate);
   }
 
@@ -71,6 +77,27 @@ export class CityScene {
   }
 
   handlePointerDown(event) {
+    this.pointerDownPosition = { x: event.clientX, y: event.clientY };
+    this.pointerDownId = event.pointerId;
+    event.currentTarget?.setPointerCapture?.(event.pointerId);
+  }
+
+  handlePointerUp(event) {
+    if (!this.pointerDownPosition || event.pointerId !== this.pointerDownId) {
+      return;
+    }
+
+    const deltaX = event.clientX - this.pointerDownPosition.x;
+    const deltaY = event.clientY - this.pointerDownPosition.y;
+    const isClick = Math.hypot(deltaX, deltaY) <= 6;
+    this.pointerDownPosition = null;
+    this.pointerDownId = null;
+    event.currentTarget?.releasePointerCapture?.(event.pointerId);
+
+    if (!isClick) {
+      return;
+    }
+
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -79,6 +106,13 @@ export class CityScene {
     if (hits[0]?.object?.userData?.districtId) {
       this.selectDistrict(hits[0].object.userData.districtId);
       this.onSelect(this.selectedDistrictId);
+    }
+  }
+
+  handlePointerCancel(event) {
+    if (event.pointerId === this.pointerDownId) {
+      this.pointerDownPosition = null;
+      this.pointerDownId = null;
     }
   }
 
@@ -120,7 +154,24 @@ export class CityScene {
     cancelAnimationFrame(this.animationId);
     window.removeEventListener('resize', this.handleResize);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.removeEventListener('pointercancel', this.handlePointerCancel);
     this.controls.dispose();
+    const geometries = new Set();
+    const materials = new Set();
+    this.scene.traverse((object) => {
+      if (object.geometry && !geometries.has(object.geometry)) {
+        geometries.add(object.geometry);
+        object.geometry.dispose();
+      }
+      const objectMaterials = Array.isArray(object.material) ? object.material : [object.material];
+      objectMaterials.forEach((material) => {
+        if (material && !materials.has(material)) {
+          materials.add(material);
+          material.dispose();
+        }
+      });
+    });
     this.renderer.dispose();
     this.container.replaceChildren();
   }
