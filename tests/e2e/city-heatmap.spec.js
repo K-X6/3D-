@@ -102,6 +102,14 @@ test('3D canvas renders varied pixels and saves visual evidence', async ({ page 
   expect(renderedPixelInfo.distinctColors).toBeGreaterThan(16);
 });
 
+test('clicking a rendered building selects its district', async ({ page }) => {
+  await page.goto('/');
+  const point = await page.evaluate(() => window.__citySceneDebug.getDistrictScreenPoint('innovation'));
+
+  await page.locator('canvas').click({ position: point });
+  await expect(page.locator('.detail-panel')).toContainText('创新园区');
+});
+
 test('mobile viewport has no horizontal overflow and touch targets are at least 44px tall', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile', 'Mobile-specific viewport assertions');
   await page.goto('/');

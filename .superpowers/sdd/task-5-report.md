@@ -46,3 +46,10 @@ No actionable issues found. The changes match the task brief and only touch Task
 - Updated the reduced-motion Playwright test to emulate reduced motion before loading the app, verify the app received that state, sample all flow-line opacities, wait 300 ms, and assert that the values remain unchanged.
 - The focused reduced-motion test passed for desktop and mobile: 2 checks passed.
 - Final verification: `npm.cmd run test:e2e` passed with 9 checks and 1 expected desktop skip; `npm.cmd run test` passed with 5 Vitest checks, a production build, and the same Playwright result.
+
+## Final Re-review Fix Evidence
+
+- Added `CityScene#getDistrictScreenPoint(districtId)`, a read-only projection of a building mesh center into canvas-relative coordinates, and exposed it through the existing `window.__citySceneDebug` test hook.
+- Added a Playwright regression test that gets the `innovation` building's projected point, clicks the rendered canvas at that point, and verifies the detail panel changes to `创新园区`.
+- Red phase: the focused test failed on both projects because `getDistrictScreenPoint` did not exist.
+- Green phase and final verification: `npm.cmd run test:e2e` passed (11 checks, 1 expected desktop-only skip); `npm.cmd run test` passed with 5 Vitest checks, a production build, and the same Playwright result.

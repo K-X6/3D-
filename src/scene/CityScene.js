@@ -143,6 +143,22 @@ export class CityScene {
     return this.flowGroup.children.map((line) => line.material.opacity);
   }
 
+  getDistrictScreenPoint(districtId) {
+    const mesh = this.buildingMeshes.get(districtId);
+    if (!mesh) {
+      return null;
+    }
+
+    this.scene.updateMatrixWorld(true);
+    this.camera.updateMatrixWorld();
+    const projected = mesh.getWorldPosition(new THREE.Vector3()).project(this.camera);
+    const { width, height } = this.renderer.domElement.getBoundingClientRect();
+    return {
+      x: ((projected.x + 1) / 2) * width,
+      y: ((1 - projected.y) / 2) * height
+    };
+  }
+
   animate() {
     if (!this.reducedMotion) {
       this.flowGroup.children.forEach((line, index) => {

@@ -34,7 +34,8 @@ const cityScene = new CityScene({
 
 window.__citySceneDebug = Object.freeze({
   reducedMotion: cityScene.reducedMotion,
-  getFlowOpacities: () => cityScene.getFlowOpacities()
+  getFlowOpacities: () => cityScene.getFlowOpacities(),
+  getDistrictScreenPoint: (districtId) => cityScene.getDistrictScreenPoint(districtId)
 });
 
 function selectDistrict(districtId) {
