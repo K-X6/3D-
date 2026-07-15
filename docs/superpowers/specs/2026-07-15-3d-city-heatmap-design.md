@@ -1,216 +1,246 @@
-# 3D City Heatmap Design
+# 3D 城市热力可视化设计方案
 
-Date: 2026-07-15
+日期：2026-07-15
 
-## Goal
+## 目标
 
-Build a browser-based 3D city heatmap dashboard for demonstration and learning. The page should feel like a polished spatial data visualization prototype: a user opens it, sees a full-screen 3D city, rotates and zooms the scene, clicks buildings or districts, and understands which parts of the city are most active.
+做一个可以在浏览器里运行的 3D 城市热力可视化页面。用户打开页面后，会直接看到一个全屏 3D 城市，可以旋转、缩放、点击建筑，并直观看出城市里哪些区域更活跃。
 
-The first version uses built-in mock data, so the user does not need to prepare CSV, JSON, maps, or APIs.
+第一版使用内置模拟数据，不需要你准备 CSV、JSON、地图文件或接口。
 
-## Audience
+## 面向用户
 
-The page is for a beginner user who wants to see a compelling 3D visualization in the browser without needing to understand data engineering. The interface should make the core idea obvious: height, color, and animated flow represent city activity.
+这个页面面向新手用户。目标不是做复杂的数据平台，而是做一个一眼能看懂、看起来专业、可以互动的 3D 可视化原型。
 
-## Recommended Approach
+核心表达方式：
 
-Use a lightweight Vite app with Three.js.
+- 建筑越高，表示这个区域的数据越强。
+- 颜色越偏橙红，表示热度越高。
+- 道路上的流动光线，表示人流或交通正在移动。
 
-Reasons:
+## 推荐技术方案
 
-- Three.js is well suited to custom 3D city scenes and interactive camera controls.
-- Vite keeps the local development setup simple and fast.
-- Mock data can be stored in local modules and replaced later with real data.
-- The page can run as a browser app without a backend.
+使用 **Vite + Three.js**。
 
-## Visual Direction
+原因：
 
-The design should be immersive and technical, with a dark city-map backdrop and clear data colors.
+- Three.js 很适合做浏览器里的 3D 场景。
+- Vite 启动快，适合做轻量网页原型。
+- 模拟数据可以先写在本地文件里，后面要换成真实数据也方便。
+- 第一版不需要后端，浏览器页面就能跑起来。
 
-- Full-viewport 3D canvas as the primary experience.
-- Cool blue and cyan base materials for roads, grid lines, and lower activity zones.
-- Amber and red highlights for higher heat values.
-- Subtle bloom-like glow or emissive materials where useful, without making the data unreadable.
-- Compact dashboard typography, using a precise technical feel.
-- UI panels should stay restrained and scan-friendly, not decorative.
+## 视觉风格
 
-## Core Experience
+整体做成偏科技感的深色城市驾驶舱。
 
-### 3D City Scene
+- 页面主体是全屏 3D 场景，不做营销落地页。
+- 城市底色以深色、蓝色、青色为主。
+- 低热度区域使用蓝色或青色。
+- 中等热度区域使用青绿色或黄色。
+- 高热度区域使用橙色或红色。
+- 建筑、道路和数据流线可以有轻微发光效果，但不能影响数据阅读。
+- UI 面板要紧凑、清晰，像数据驾驶舱，不做花哨装饰。
 
-The scene contains a generated city grid:
+## 核心体验
 
-- Roads laid out as a simple rectangular street network.
-- Building blocks placed in districts along the roads.
-- Building height based on the selected time period's activity value.
-- Building color based on heat level:
-  - low: blue/cyan
-  - medium: teal/yellow
-  - high: orange/red
-- A ground grid or base plane gives spatial orientation.
+### 3D 城市场景
 
-The user can:
+页面里会生成一个简化城市：
 
-- Drag to orbit the city.
-- Scroll or pinch to zoom.
-- Click or tap a building to select it.
-- Reset the camera from a visible control.
+- 有规则的道路网格。
+- 道路之间放置不同大小和高度的建筑。
+- 建筑高度根据当前时间段的数据变化。
+- 建筑颜色根据热力值变化。
+- 地面有网格或底板，帮助用户判断空间方向。
 
-### Animated Flow Lines
+用户可以：
 
-Roads include animated light trails that imply traffic or people moving through the city.
+- 拖动鼠标旋转城市。
+- 滚轮缩放城市。
+- 在手机上用触摸操作旋转和缩放。
+- 点击或轻触建筑，查看这个区域的数据。
+- 点击“重置视角”按钮回到默认视角。
 
-- Lines should be subtle enough that buildings remain readable.
-- Flow direction can be precomputed from mock data.
-- Animation respects reduced-motion preferences by lowering or disabling continuous motion.
+### 动态流线
 
-### Information Panel
+道路上会有发光线条流动，用来表现交通或人流方向。
 
-A right-side panel shows details for the selected building or district:
+- 流线要有动感，但不能抢走建筑热力图的视觉重点。
+- 流线数据先使用模拟数据。
+- 如果用户系统开启“减少动态效果”，页面会降低或关闭持续动画。
 
-- District name.
-- Current heat score.
-- Simulated people flow.
-- Simulated energy usage.
-- Trend compared with the previous time period.
+### 信息面板
 
-When nothing is selected, the panel shows city-wide summary metrics and the current hottest district.
+右侧会有一个信息面板。
 
-### Time Control
+当用户点击某个建筑或区域时，面板显示：
 
-A bottom time slider lets the user switch between three to five time periods, for example:
+- 区域名称。
+- 当前热力分数。
+- 模拟人流量。
+- 模拟能耗。
+- 和上一个时间段相比的变化趋势。
 
-- Morning
-- Noon
-- Evening
-- Night
+如果用户还没有选择建筑，面板显示：
 
-Changing time updates building heights, colors, summary metrics, and selected-building details.
+- 全城总览数据。
+- 当前最热区域。
+- 热度排名靠前的区域列表。
 
-### Accessibility and Fallback Data
+### 时间控制
 
-Because 3D spatial visualizations are not fully accessible on their own, the page also includes a concise data summary outside the canvas:
+底部会有一个时间切换控件，用来查看不同时间段的城市热力变化。
 
-- A screen-reader-friendly city summary.
-- A compact top-district list in the side panel.
-- Keyboard-accessible controls for time period, reset view, and selecting next/previous district.
-- Visible focus states for all controls.
+第一版包含这些时间段：
 
-The 3D view is the main visual experience, but the page must not depend only on color or mouse interaction.
+- 早晨
+- 中午
+- 傍晚
+- 夜晚
 
-## Components
+切换时间后，页面会更新：
 
-### App Shell
+- 建筑高度。
+- 建筑颜色。
+- 总览数据。
+- 已选中区域的详细数据。
 
-Owns the page layout:
+### 可访问性和文字备用信息
 
-- Full-screen canvas layer.
-- Top-left title and key metrics.
-- Right-side details panel.
-- Bottom time controls.
-- Small reset/help controls.
+3D 可视化本身不适合所有用户，所以页面不能只依赖 3D 画面。
 
-### City Scene
+页面还会提供：
 
-Owns Three.js setup:
+- 文字版城市总览。
+- 热门区域列表。
+- 键盘可操作的时间切换按钮。
+- 键盘可操作的上一个/下一个区域选择按钮。
+- 所有按钮都有清楚的焦点样式。
 
-- Renderer, camera, lights, scene, resize handling.
-- Orbit controls.
-- Raycasting for click and tap selection.
-- Animation loop.
-- Reduced-motion behavior.
+也就是说，3D 是主要视觉体验，但用户不靠鼠标、不靠颜色，也能理解核心数据。
 
-### City Model Generator
+## 页面组成
 
-Converts mock city data into scene objects:
+### 页面外壳
 
-- District definitions.
-- Building geometry.
-- Road geometry.
-- Heat materials.
-- Flow line objects.
+负责整体布局：
 
-### Data Store
+- 全屏 3D 画布。
+- 左上角标题和关键指标。
+- 右侧详情面板。
+- 底部时间控制。
+- 重置视角等小工具按钮。
 
-Provides static mock data:
+### 3D 场景模块
 
-- District names.
-- Building positions and dimensions.
-- Time-series heat values.
-- Flow and energy metrics.
+负责 Three.js 相关内容：
 
-The data shape should be simple and easy to replace later.
+- 渲染器。
+- 相机。
+- 灯光。
+- 场景。
+- 浏览器窗口尺寸变化处理。
+- 鼠标和触摸控制。
+- 点击检测。
+- 动画循环。
+- 减少动态效果处理。
 
-### Dashboard UI
+### 城市生成模块
 
-Renders non-3D controls and data:
+负责把模拟数据变成 3D 城市：
 
-- Summary metrics.
-- Selected district panel.
-- Time slider or segmented time selector.
-- Accessible district list.
+- 区域数据。
+- 建筑几何体。
+- 道路几何体。
+- 热力颜色材质。
+- 道路流线。
 
-## Data Flow
+### 数据模块
 
-1. The app loads mock city data.
-2. The current time period determines heat values.
-3. The city model generator maps data to building height, color, and labels.
-4. User selection updates app state.
-5. UI panels render details from the same selected district and time period.
-6. Time changes update both the Three.js scene and the dashboard UI.
+负责提供模拟城市数据：
 
-## Error and Empty States
+- 区域名称。
+- 建筑位置和尺寸。
+- 不同时间段的热力值。
+- 人流量。
+- 能耗。
 
-The first version has no network dependency, so failures should be rare.
+数据结构要保持简单，方便以后替换成真实数据。
 
-- If WebGL is unavailable, show a clear fallback message and the city summary list.
-- If data is missing or malformed during development, show a simple empty state instead of a blank canvas.
-- The animation loop should clean up resources when the app unmounts.
+### 仪表盘 UI 模块
 
-## Responsive Behavior
+负责渲染 3D 之外的界面：
 
-Desktop:
+- 总览指标。
+- 选中区域详情。
+- 时间切换控件。
+- 可访问的区域列表。
 
-- Full 3D scene.
-- Right-side panel visible.
-- Bottom timeline visible.
+## 数据流
 
-Mobile:
+1. 页面加载模拟城市数据。
+2. 当前时间段决定每个区域的热力值。
+3. 城市生成模块把数据转换成建筑高度、颜色和道路流线。
+4. 用户点击建筑后，更新当前选中区域。
+5. 右侧面板根据当前时间和选中区域显示数据。
+6. 用户切换时间后，3D 场景和 UI 面板一起更新。
 
-- Full 3D scene remains interactive with touch controls.
-- Details panel becomes a bottom sheet or compact overlay.
-- Controls remain at least 44px tall.
-- Avoid horizontal scrolling.
+## 异常情况
 
-## Testing and Verification
+第一版没有网络请求，所以异常情况比较少。
 
-Implementation should be verified with:
+- 如果浏览器不支持 WebGL，就显示清楚的提示，并展示文字版城市数据。
+- 如果开发阶段数据缺失，就显示空状态，不让页面只剩空白画布。
+- 页面卸载时要清理 3D 动画和资源，避免浏览器卡顿。
 
-- Build or type-check command for the chosen stack.
-- Local browser run.
-- Playwright screenshot checks on desktop and mobile.
-- Canvas nonblank check to confirm the 3D scene rendered.
-- Interaction check for orbit, zoom, building selection, reset view, and time changes.
-- Reduced-motion check to ensure continuous animation can be reduced.
+## 响应式设计
 
-## Acceptance Criteria
+桌面端：
 
-- A local browser page runs successfully.
-- The first screen is the 3D city visualization, not a marketing landing page.
-- The city contains roads, buildings, heat colors, and animated flow lines.
-- The user can orbit, zoom, and select buildings or districts.
-- The right-side or mobile panel updates when a building is selected.
-- The time control changes the visible heat pattern.
-- The page includes accessible controls and a text/data fallback summary.
-- The layout works at desktop and mobile widths without overlapping text or broken controls.
+- 显示完整 3D 城市。
+- 右侧信息面板常驻。
+- 底部时间控件常驻。
 
-## Out of Scope for Version 1
+移动端：
 
-- Real map tiles or GIS data.
-- Backend APIs.
-- User-uploaded files.
-- Authentication.
-- Saved dashboards.
-- Production deployment.
-- Photorealistic buildings or imported 3D models.
+- 仍然保留 3D 城市触摸交互。
+- 详情面板改为底部浮层或紧凑覆盖层。
+- 控件高度至少 44px，方便手指点击。
+- 页面不能出现横向滚动。
+
+## 验证方式
+
+实现完成后需要检查：
+
+- 项目能成功构建。
+- 本地浏览器能打开页面。
+- 桌面和移动端截图正常。
+- 3D 画布不是空白。
+- 可以旋转、缩放、点击建筑。
+- 重置视角按钮有效。
+- 时间切换后城市热力真的变化。
+- 开启减少动态效果后，持续动画会减少。
+
+## 验收标准
+
+做到这些就算第一版完成：
+
+- 本地浏览器页面可以正常运行。
+- 打开页面第一眼就是 3D 城市可视化，不是介绍页。
+- 城市里有道路、建筑、热力颜色和动态流线。
+- 用户可以旋转、缩放、选择建筑或区域。
+- 点击建筑后，详情面板会更新。
+- 切换时间后，城市热力图会变化。
+- 页面有文字版数据摘要和可访问控件。
+- 桌面和手机宽度下，文字和控件不重叠、不溢出。
+
+## 第一版不做的内容
+
+- 真实地图瓦片或 GIS 数据。
+- 后端接口。
+- 上传文件。
+- 登录注册。
+- 保存仪表盘。
+- 线上部署。
+- 写实建筑模型或导入复杂 3D 模型。
 
