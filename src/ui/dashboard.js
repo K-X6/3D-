@@ -81,16 +81,29 @@ export function renderDashboard({
   `;
 
   root.querySelectorAll('[data-time]').forEach((button) => {
-    button.addEventListener('click', () => onTimeChange(button.dataset.time));
+    button.addEventListener('click', () => {
+      const timeId = button.dataset.time;
+      onTimeChange(timeId);
+      root.querySelector(`[data-time="${timeId}"]`)?.focus();
+    });
   });
   root.querySelectorAll('[data-district]').forEach((button) => {
-    button.addEventListener('click', () => onSelectDistrict(button.dataset.district));
+    button.addEventListener('click', () => {
+      const districtId = button.dataset.district;
+      onSelectDistrict(districtId);
+      root.querySelector(`[data-district="${districtId}"]`)?.focus();
+    });
   });
-  root.querySelector('[data-action="reset"]').addEventListener('click', onResetCamera);
+  root.querySelector('[data-action="reset"]').addEventListener('click', () => {
+    onResetCamera();
+    root.querySelector('[data-action="reset"]')?.focus();
+  });
   root.querySelector('[data-action="previous"]').addEventListener('click', () => {
     onSelectDistrict(getNextDistrictId(districts, activeDistrict.id, -1));
+    root.querySelector('[data-action="previous"]')?.focus();
   });
   root.querySelector('[data-action="next"]').addEventListener('click', () => {
     onSelectDistrict(getNextDistrictId(districts, activeDistrict.id, 1));
+    root.querySelector('[data-action="next"]')?.focus();
   });
 }
