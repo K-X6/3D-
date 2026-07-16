@@ -120,7 +120,7 @@ test('3D canvas renders varied pixels and saves visual evidence', async ({ page 
   expect(renderedPixelInfo.distinctColors).toBeGreaterThan(16);
 });
 
-test('clicking a rendered building selects its district', async ({ page }) => {
+test('点击 3D 建筑可以选择对应城区', async ({ page }) => {
   await page.goto('/');
   const point = await page.evaluate(() => window.__citySceneDebug.getDistrictScreenPoint('central'));
 
@@ -141,6 +141,40 @@ test('自动巡航会切换城区并且可以暂停', async ({ page }) => {
 
   await page.locator('[data-action="cruise"]:visible').first().click();
   await expect.poll(() => page.evaluate(() => window.__citySceneDebug.isAutoCruiseEnabled())).toBe(false);
+});
+
+test('重置视角会暂停自动巡航', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-action="cruise"]:visible').first().click();
+  await expect.poll(() => page.evaluate(() => window.__citySceneDebug.isAutoCruiseEnabled())).toBe(true);
+
+  await page.locator('[data-action="reset"]').click();
+  await expect.poll(() => page.evaluate(() => window.__citySceneDebug.isAutoCruiseEnabled())).toBe(false);
+
+  const selectedAfterReset = await page.evaluate(() => window.__citySceneDebug.getSelectedDistrictId());
+  await page.waitForTimeout(3400);
+  await expect.poll(() => page.evaluate(() => window.__citySceneDebug.getSelectedDistrictId())).toBe(selectedAfterReset);
+});
+
+test('详情区巡航按钮会把焦点留在可见控件上', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-action="cruise"][data-cruise-placement="detail"]').click();
+
+  const focusedCruiseControl = await page.evaluate(() => {
+    const active = document.activeElement;
+    const rect = active.getBoundingClientRect();
+    return {
+      action: active.dataset.action,
+      placement: active.dataset.cruisePlacement,
+      visible: rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+    };
+  });
+
+  expect(focusedCruiseControl).toEqual({
+    action: 'cruise',
+    placement: 'detail',
+    visible: true
+  });
 });
 
 test('桌面端城区标签可以直接选择城区', async ({ page, isMobile }) => {

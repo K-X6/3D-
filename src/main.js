@@ -59,6 +59,10 @@ function selectDistrict(districtId, options = {}) {
 }
 
 function setAutoCruise(enabled) {
+  if (state.autoCruise === enabled && !cruiseTimer) {
+    return;
+  }
+
   state.autoCruise = enabled;
   if (cruiseTimer) {
     clearInterval(cruiseTimer);
@@ -108,7 +112,10 @@ function render() {
       render();
     },
     onSelectDistrict: selectDistrict,
-    onResetCamera: () => cityScene.resetCamera(),
+    onResetCamera: () => {
+      setAutoCruise(false);
+      cityScene.resetCamera();
+    },
     onToggleCruise: () => setAutoCruise(!state.autoCruise)
   });
   syncDistrictLabels();

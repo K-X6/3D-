@@ -44,7 +44,7 @@ export function renderDashboard({
         <div><dt>能耗指数</dt><dd>${summary.totalEnergy}</dd></div>
         <div><dt>最热城区</dt><dd>${summary.hottestDistrictName}</dd></div>
       </dl>
-      <button class="tool-button cruise-button ${autoCruise ? 'is-active' : ''}" data-action="cruise" type="button">
+      <button class="tool-button cruise-button ${autoCruise ? 'is-active' : ''}" data-action="cruise" data-cruise-placement="overview" type="button">
         <span>${cruiseLabel}</span>
         <strong>${cruiseState}</strong>
       </button>
@@ -81,7 +81,7 @@ export function renderDashboard({
         <button class="tool-button" data-action="previous" type="button">上一个城区</button>
         <button class="tool-button" data-action="next" type="button">下一个城区</button>
         <button class="tool-button" data-action="reset" type="button">重置视角</button>
-        <button class="tool-button ${autoCruise ? 'is-active' : ''}" data-action="cruise" type="button">${cruiseLabel}</button>
+        <button class="tool-button ${autoCruise ? 'is-active' : ''}" data-action="cruise" data-cruise-placement="detail" type="button">${cruiseLabel}</button>
       </div>
     </aside>
 
@@ -143,8 +143,9 @@ export function renderDashboard({
   });
   root.querySelectorAll('[data-action="cruise"]').forEach((button) => {
     button.addEventListener('click', () => {
+      const placement = button.dataset.cruisePlacement;
       onToggleCruise();
-      root.querySelector('[data-action="cruise"]')?.focus();
+      root.querySelector(`[data-action="cruise"][data-cruise-placement="${placement}"]`)?.focus();
     });
   });
   root.querySelector('[data-action="reset"]').addEventListener('click', () => {
