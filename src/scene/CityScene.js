@@ -3,13 +3,16 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createBuildings, createFlowLines, createGround, createRoads, updateBuildingMesh } from './cityModel.js';
 
 export class CityScene {
-  constructor({ container, districts, flowRoutes, timeId, reducedMotion, onSelect }) {
+  constructor({ container, districts, flowRoutes, timeId, reducedMotion, onSelect, onFrame, onUserCameraInteraction }) {
     this.container = container;
     this.districts = districts;
     this.timeId = timeId;
     this.reducedMotion = reducedMotion;
     this.onSelect = onSelect;
+    this.onFrame = onFrame ?? (() => {});
+    this.onUserCameraInteraction = onUserCameraInteraction ?? (() => {});
     this.selectedDistrictId = null;
+    this.cameraGoal = null;
     this.pointer = new THREE.Vector2();
     this.raycaster = new THREE.Raycaster();
     this.pointerDownPosition = null;
@@ -50,7 +53,9 @@ export class CityScene {
     this.handlePointerDown = this.handlePointerDown.bind(this);
     this.handlePointerUp = this.handlePointerUp.bind(this);
     this.handlePointerCancel = this.handlePointerCancel.bind(this);
+    this.handleControlStart = this.handleControlStart.bind(this);
     window.addEventListener('resize', this.handleResize);
+    this.controls.addEventListener('start', this.handleControlStart);
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.addEventListener('pointercancel', this.handlePointerCancel);
@@ -116,6 +121,11 @@ export class CityScene {
     }
   }
 
+  handleControlStart() {
+    this.cameraGoal = null;
+    this.onUserCameraInteraction();
+  }
+
   selectDistrict(districtId) {
     this.selectedDistrictId = districtId;
     this.refreshBuildings();
@@ -134,9 +144,41 @@ export class CityScene {
   }
 
   resetCamera() {
+    this.cameraGoal = null;
     this.camera.position.set(10, 12, 14);
     this.controls.target.set(0, 0.5, 0);
     this.controls.update();
+  }
+
+  focusDistrict(districtId) {
+    const district = this.districts.find((item) => item.id === districtId);
+    if (!district) {
+      return;
+    }
+
+    const cameraHeight = Math.max(8, district.baseHeight + 7);
+    this.cameraGoal = {
+      position: new THREE.Vector3(district.x + 7, cameraHeight, district.z + 9),
+      target: new THREE.Vector3(district.x, 1.2, district.z)
+    };
+  }
+
+  updateCameraGoal() {
+    if (!this.cameraGoal) {
+      return;
+    }
+
+    this.camera.position.lerp(this.cameraGoal.position, 0.075);
+    this.controls.target.lerp(this.cameraGoal.target, 0.075);
+
+    if (
+      this.camera.position.distanceTo(this.cameraGoal.position) < 0.04 &&
+      this.controls.target.distanceTo(this.cameraGoal.target) < 0.04
+    ) {
+      this.camera.position.copy(this.cameraGoal.position);
+      this.controls.target.copy(this.cameraGoal.target);
+      this.cameraGoal = null;
+    }
   }
 
   getFlowOpacities() {
@@ -165,7 +207,9 @@ export class CityScene {
         line.material.opacity = 0.35 + Math.sin(Date.now() * 0.003 + index + line.userData.phase) * 0.25;
       });
     }
+    this.updateCameraGoal();
     this.controls.update();
+    this.onFrame();
     this.renderer.render(this.scene, this.camera);
     this.animationId = requestAnimationFrame(this.animate);
   }
@@ -173,6 +217,7 @@ export class CityScene {
   dispose() {
     cancelAnimationFrame(this.animationId);
     window.removeEventListener('resize', this.handleResize);
+    this.controls.removeEventListener('start', this.handleControlStart);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.removeEventListener('pointercancel', this.handlePointerCancel);

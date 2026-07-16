@@ -8,15 +8,19 @@ export function renderDashboard({
   timeSlots,
   timeId,
   selectedDistrictId,
+  autoCruise,
   onTimeChange,
   onSelectDistrict,
-  onResetCamera
+  onResetCamera,
+  onToggleCruise
 }) {
   const summary = getCitySummary(districts, timeId);
   const selectedDistrict = districts.find((district) => district.id === selectedDistrictId);
   const activeDistrict = selectedDistrict ?? districts.find((district) => district.id === summary.hottestDistrictId);
   const activeMetric = getDistrictMetric(activeDistrict, timeId);
   const activeTrend = getTrend(activeDistrict, timeId);
+  const cruiseLabel = autoCruise ? '暂停巡航' : '自动巡航';
+  const cruiseState = autoCruise ? '巡航中' : '手动浏览';
 
   root.innerHTML = `
     <header class="hud-header">
@@ -29,9 +33,26 @@ export function renderDashboard({
       </div>
     </header>
 
+    <aside class="overview-panel" aria-label="城市运行总览">
+      <div>
+        <p class="eyebrow">城市运行总览</p>
+        <h2>智慧城市大屏</h2>
+      </div>
+      <dl class="overview-grid">
+        <div><dt>平均热力</dt><dd>${summary.averageHeat}</dd></div>
+        <div><dt>模拟人流</dt><dd>${formatNumber.format(summary.totalPeople)}</dd></div>
+        <div><dt>能耗指数</dt><dd>${summary.totalEnergy}</dd></div>
+        <div><dt>最热城区</dt><dd>${summary.hottestDistrictName}</dd></div>
+      </dl>
+      <button class="tool-button cruise-button ${autoCruise ? 'is-active' : ''}" data-action="cruise" type="button">
+        <span>${cruiseLabel}</span>
+        <strong>${cruiseState}</strong>
+      </button>
+    </aside>
+
     <aside class="detail-panel" aria-live="polite">
       <div class="panel-section">
-        <p class="eyebrow">${selectedDistrict ? '已选区域' : '当前最热区域'}</p>
+        <p class="eyebrow">${selectedDistrict ? '已选城区' : '当前最热城区'}</p>
         <h2>${activeDistrict.name}</h2>
         <p class="summary-text">热力 ${activeMetric.heat}，人流 ${formatNumber.format(activeMetric.people)}，能耗 ${activeMetric.energy}。</p>
       </div>
@@ -57,11 +78,30 @@ export function renderDashboard({
         </div>
       </div>
       <div class="panel-actions">
-        <button class="tool-button" data-action="previous" type="button">上一个区域</button>
-        <button class="tool-button" data-action="next" type="button">下一个区域</button>
+        <button class="tool-button" data-action="previous" type="button">上一个城区</button>
+        <button class="tool-button" data-action="next" type="button">下一个城区</button>
         <button class="tool-button" data-action="reset" type="button">重置视角</button>
+        <button class="tool-button ${autoCruise ? 'is-active' : ''}" data-action="cruise" type="button">${cruiseLabel}</button>
       </div>
     </aside>
+
+    <div class="district-label-layer" aria-label="城区快捷选择">
+      ${districts
+        .map((district) => {
+          const metric = getDistrictMetric(district, timeId);
+          return `
+            <button
+              class="district-label ${district.id === selectedDistrictId ? 'is-active' : ''}"
+              data-label-district="${district.id}"
+              type="button"
+            >
+              <span>${district.name}</span>
+              <strong>${metric.heat}</strong>
+            </button>
+          `;
+        })
+        .join('')}
+    </div>
 
     <nav class="time-control" aria-label="时间切换">
       ${timeSlots
@@ -76,7 +116,7 @@ export function renderDashboard({
     </nav>
 
     <p class="sr-only">
-      当前城市平均热力 ${summary.averageHeat}，最热区域 ${summary.hottestDistrictName}。
+      当前城市平均热力 ${summary.averageHeat}，最热城区 ${summary.hottestDistrictName}。
     </p>
   `;
 
@@ -92,6 +132,19 @@ export function renderDashboard({
       const districtId = button.dataset.district;
       onSelectDistrict(districtId);
       root.querySelector(`[data-district="${districtId}"]`)?.focus();
+    });
+  });
+  root.querySelectorAll('[data-label-district]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const districtId = button.dataset.labelDistrict;
+      onSelectDistrict(districtId);
+      root.querySelector(`[data-label-district="${districtId}"]`)?.focus();
+    });
+  });
+  root.querySelectorAll('[data-action="cruise"]').forEach((button) => {
+    button.addEventListener('click', () => {
+      onToggleCruise();
+      root.querySelector('[data-action="cruise"]')?.focus();
     });
   });
   root.querySelector('[data-action="reset"]').addEventListener('click', () => {

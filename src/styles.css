@@ -27,7 +27,23 @@ body {
   width: 100vw;
   height: 100dvh;
   min-height: 0;
-  background: radial-gradient(circle at 50% 15%, #102b44 0, #06111f 48%, #030812 100%);
+  overflow: hidden;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    radial-gradient(circle at 52% 10%, #153a54 0, #06111f 46%, #030812 100%);
+  background-size: 100% 3px, auto;
+}
+
+.app-shell::after {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(90deg, rgba(121, 246, 255, 0.14), transparent 18%, transparent 82%, rgba(245, 158, 11, 0.12)),
+    radial-gradient(circle at 50% 65%, transparent 0, transparent 48%, rgba(121, 246, 255, 0.08) 49%, transparent 50%);
+  content: "";
+  mix-blend-mode: screen;
 }
 
 .scene-host {
@@ -39,9 +55,9 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
   color: #b9d8ec;
   font-size: 16px;
+  transform: translate(-50%, -50%);
 }
 
 .scene-host canvas {
@@ -61,6 +77,7 @@ body {
 
 .dashboard-layer button,
 .detail-panel,
+.overview-panel,
 .time-control {
   pointer-events: auto;
 }
@@ -96,8 +113,10 @@ h2 {
 
 .metric-strip,
 .detail-panel,
+.overview-panel,
 .time-control {
   border: 1px solid rgba(121, 246, 255, 0.24);
+  border-radius: 8px;
   background: rgba(4, 15, 28, 0.72);
   box-shadow: 0 18px 60px rgba(0, 0, 0, 0.32);
   backdrop-filter: blur(18px);
@@ -110,7 +129,6 @@ h2 {
   width: fit-content;
   max-width: 100%;
   padding: 10px;
-  border-radius: 8px;
 }
 
 .metric-strip span {
@@ -126,6 +144,52 @@ h2 {
   font-size: 20px;
 }
 
+.overview-panel {
+  position: absolute;
+  top: 176px;
+  left: 24px;
+  display: grid;
+  gap: 14px;
+  width: min(326px, calc(100vw - 48px));
+  padding: 18px;
+}
+
+.overview-grid,
+.detail-grid {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.overview-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.overview-grid div,
+.detail-grid div {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.overview-grid dt,
+.detail-grid dt {
+  color: #94adc0;
+  font-size: 12px;
+}
+
+.overview-grid dd,
+.detail-grid dd {
+  margin: 5px 0 0;
+  color: #ffffff;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
 .detail-panel {
   position: absolute;
   top: 24px;
@@ -134,7 +198,6 @@ h2 {
   max-height: calc(100dvh - 148px);
   overflow: auto;
   padding: 18px;
-  border-radius: 8px;
 }
 
 .summary-text {
@@ -143,29 +206,8 @@ h2 {
 }
 
 .detail-grid {
-  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0 0 18px;
-}
-
-.detail-grid div {
-  padding: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.detail-grid dt {
-  color: #94adc0;
-  font-size: 12px;
-}
-
-.detail-grid dd {
-  margin: 5px 0 0;
-  color: #ffffff;
-  font-size: 22px;
-  font-weight: 700;
+  margin-bottom: 18px;
 }
 
 .district-list,
@@ -176,7 +218,8 @@ h2 {
 
 .district-button,
 .tool-button,
-.time-button {
+.time-button,
+.district-label {
   min-height: 44px;
   border: 1px solid rgba(121, 246, 255, 0.22);
   border-radius: 8px;
@@ -184,38 +227,63 @@ h2 {
   color: #eef7ff;
   cursor: pointer;
   font: inherit;
+  letter-spacing: 0;
   transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
 }
 
 .district-button {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   padding: 10px 12px;
   text-align: left;
 }
 
+.tool-button {
+  display: inline-grid;
+  place-items: center;
+  gap: 2px;
+  padding: 8px 12px;
+}
+
+.tool-button strong {
+  color: #79f6ff;
+  font-size: 12px;
+}
+
+.cruise-button {
+  grid-template-columns: 1fr auto;
+  justify-items: start;
+}
+
 .district-button:hover,
 .tool-button:hover,
-.time-button:hover {
+.time-button:hover,
+.district-label:hover {
   border-color: rgba(121, 246, 255, 0.72);
   background: rgba(21, 60, 88, 0.86);
 }
 
 .district-button:focus-visible,
 .tool-button:focus-visible,
-.time-button:focus-visible {
+.time-button:focus-visible,
+.district-label:focus-visible {
   outline: 3px solid #f59e0b;
   outline-offset: 2px;
+}
+
+.tool-button.is-active,
+.district-label.is-active,
+.time-button.is-active {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.24);
+  color: #fff3d8;
 }
 
 .panel-actions {
   grid-template-columns: 1fr 1fr;
   margin-top: 14px;
-}
-
-.panel-actions .tool-button:last-child {
-  grid-column: 1 / -1;
 }
 
 .time-control {
@@ -226,7 +294,6 @@ h2 {
   gap: 8px;
   width: min(520px, calc(100vw - 48px));
   padding: 8px;
-  border-radius: 8px;
   transform: translateX(-50%);
 }
 
@@ -235,10 +302,35 @@ h2 {
   padding: 0 12px;
 }
 
-.time-button.is-active {
-  border-color: #f59e0b;
-  background: rgba(245, 158, 11, 0.22);
-  color: #fff3d8;
+.district-label-layer {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+
+.district-label {
+  pointer-events: auto;
+  position: absolute;
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  max-width: 172px;
+  padding: 8px 10px;
+  color: #dffcff;
+  font-size: 12px;
+  text-align: left;
+  transform: translate(-50%, -120%);
+  white-space: nowrap;
+}
+
+.district-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.district-label strong {
+  color: #fbbf24;
 }
 
 .sr-only {
@@ -253,7 +345,11 @@ h2 {
   border: 0;
 }
 
-@media (min-width: 761px) and (max-width: 968px) {
+@media (min-width: 761px) and (max-width: 1100px) {
+  .overview-panel {
+    display: none;
+  }
+
   .detail-panel {
     top: 190px;
     right: 24px;
@@ -281,7 +377,9 @@ h2 {
     font-size: 28px;
   }
 
-  .metric-strip {
+  .metric-strip,
+  .overview-panel,
+  .district-label-layer {
     display: none;
   }
 
@@ -293,6 +391,10 @@ h2 {
     width: auto;
     max-height: 42dvh;
     padding: 14px;
+  }
+
+  .detail-panel h2 {
+    font-size: 20px;
   }
 
   .time-control {
