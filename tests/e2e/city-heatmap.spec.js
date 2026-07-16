@@ -101,9 +101,9 @@ test('页面显示 3D 城市仪表盘并支持时间切换', async ({ page }) =>
   expect(after).not.toBe(before);
 });
 
-test('可以通过控件选择区域并重置视角', async ({ page }) => {
+test('可以通过控件选择城区并重置视角', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /创新园区/ }).click();
+  await page.getByRole('button', { name: /创新园区/ }).first().click();
   await expect(page.locator('.detail-panel')).toContainText('创新园区');
   await page.getByRole('button', { name: '重置视角' }).click();
   await expect(page.locator('canvas')).toBeVisible();
@@ -128,12 +128,37 @@ test('clicking a rendered building selects its district', async ({ page }) => {
   await expect(page.locator('.detail-panel')).toContainText('中央商务区');
 });
 
+test('自动巡航会切换城区并且可以暂停', async ({ page }) => {
+  await page.goto('/');
+  const cruiseButton = page.locator('[data-action="cruise"]:visible').first();
+  await cruiseButton.click();
+
+  await expect.poll(() => page.evaluate(() => window.__citySceneDebug.isAutoCruiseEnabled())).toBe(true);
+  const firstDistrict = await page.evaluate(() => window.__citySceneDebug.getSelectedDistrictId());
+  await page.waitForTimeout(3400);
+  const secondDistrict = await page.evaluate(() => window.__citySceneDebug.getSelectedDistrictId());
+  expect(secondDistrict).not.toBe(firstDistrict);
+
+  await page.locator('[data-action="cruise"]:visible').first().click();
+  await expect.poll(() => page.evaluate(() => window.__citySceneDebug.isAutoCruiseEnabled())).toBe(false);
+});
+
+test('桌面端城区标签可以直接选择城区', async ({ page, isMobile }) => {
+  test.skip(isMobile, '手机端隐藏城区标签，避免遮挡 3D 画面');
+
+  await page.goto('/');
+  await page.locator('[data-label-district="innovation"]').click();
+  await expect(page.locator('.detail-panel')).toContainText('创新园区');
+  await expect.poll(() => page.evaluate(() => window.__citySceneDebug.getSelectedDistrictId())).toBe('innovation');
+});
+
 test.describe('reduced motion', () => {
   test('keeps flow-line opacities stable', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await expect(page.locator('canvas')).toBeVisible();
     expect(await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+    expect(await page.evaluate(() => window.__citySceneDebug.isAutoCruiseEnabled())).toBe(false);
 
     const before = await page.evaluate(() => ({
       reducedMotion: window.__citySceneDebug.reducedMotion,

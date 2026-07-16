@@ -22,7 +22,7 @@ describe('城市指标计算', () => {
     expect(getHeatColor(30)).toBe('#36a3ff');
   });
 
-  it('计算城市总览和最热区域', () => {
+  it('计算城市总览和最热城区', () => {
     const summary = getCitySummary(districts, 'evening');
     expect(summary.hottestDistrictName).toBe('交通枢纽');
     expect(summary.topDistricts).toHaveLength(3);
@@ -34,7 +34,7 @@ describe('城市指标计算', () => {
     expect(getTrend(districts[0], 'morning')).toBe(0);
   });
 
-  it('支持键盘选择下一个和上一个区域', () => {
+  it('支持键盘选择下一个和上一个城区', () => {
     expect(getNextDistrictId(districts, 'central', 1)).toBe('river');
     expect(getNextDistrictId(districts, 'central', -1)).toBe('park');
   });
