@@ -190,9 +190,19 @@ test('热力图例说明颜色含义', async ({ page }) => {
   await page.goto('/');
   const legend = page.getByLabel('热力图例');
 
-  await expect(legend).toContainText('低热力');
-  await expect(legend).toContainText('中热力');
-  await expect(legend).toContainText('高热力');
+  const entries = await legend.locator('.legend-swatch').evaluateAll((swatches) =>
+    swatches.map((swatch) => ({
+      label: swatch.parentElement?.textContent?.trim(),
+      color: getComputedStyle(swatch).backgroundColor
+    }))
+  );
+
+  expect(entries).toEqual([
+    { label: '低热力', color: 'rgb(54, 163, 255)' },
+    { label: '中热力', color: 'rgb(56, 214, 183)' },
+    { label: '较高热力', color: 'rgb(245, 158, 11)' },
+    { label: '高热力', color: 'rgb(255, 90, 61)' }
+  ]);
 });
 
 test('自动巡航显示下一个城区提示', async ({ page }) => {

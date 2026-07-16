@@ -266,6 +266,11 @@ h2 {
   color: #38d6b7;
 }
 
+.legend-swatch.is-raised {
+  background: #f59e0b;
+  color: #f59e0b;
+}
+
 .legend-swatch.is-high {
   background: #ff5a3d;
   color: #ff5a3d;

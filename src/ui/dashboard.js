@@ -68,6 +68,7 @@ export function renderDashboard({
       <div class="heat-legend" aria-label="热力图例">
         <span><i class="legend-swatch is-low"></i>低热力</span>
         <span><i class="legend-swatch is-mid"></i>中热力</span>
+        <span><i class="legend-swatch is-raised"></i>较高热力</span>
         <span><i class="legend-swatch is-high"></i>高热力</span>
       </div>
       <div class="panel-section">
