@@ -37,6 +37,24 @@ export function createRoads() {
   return group;
 }
 
+export function createSelectionHalo() {
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.92, 1.06, 72),
+    new THREE.MeshBasicMaterial({
+      color: '#fbbf24',
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    })
+  );
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = 0.12;
+  halo.visible = false;
+  halo.userData = { baseScale: 1 };
+  return halo;
+}
+
 export function createBuildings(districts, timeId) {
   const group = new THREE.Group();
   const meshes = new Map();

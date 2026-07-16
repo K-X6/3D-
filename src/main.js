@@ -46,8 +46,15 @@ window.__citySceneDebug = Object.freeze({
   getSelectedDistrictId: () => state.selectedDistrictId,
   isAutoCruiseEnabled: () => state.autoCruise,
   getFlowOpacities: () => cityScene.getFlowOpacities(),
-  getDistrictScreenPoint: (districtId) => cityScene.getDistrictScreenPoint(districtId)
+  getDistrictScreenPoint: (districtId) => cityScene.getDistrictScreenPoint(districtId),
+  getSceneDiagnostics: () => cityScene.getSceneDiagnostics()
 });
+
+function getNextCruiseDistrictName() {
+  const currentDistrictId = state.selectedDistrictId ?? districts[0].id;
+  const nextDistrictId = getNextDistrictId(districts, currentDistrictId, 1);
+  return districts.find((district) => district.id === nextDistrictId)?.name ?? null;
+}
 
 function selectDistrict(districtId, options = {}) {
   state.selectedDistrictId = districtId;
@@ -106,6 +113,7 @@ function render() {
     timeId: state.timeId,
     selectedDistrictId: state.selectedDistrictId,
     autoCruise: state.autoCruise,
+    nextCruiseDistrictName: state.autoCruise ? getNextCruiseDistrictName() : null,
     onTimeChange: (timeId) => {
       state.timeId = timeId;
       cityScene.updateTime(timeId);

@@ -186,6 +186,48 @@ test('桌面端城区标签可以直接选择城区', async ({ page, isMobile })
   await expect.poll(() => page.evaluate(() => window.__citySceneDebug.getSelectedDistrictId())).toBe('innovation');
 });
 
+test('热力图例说明颜色含义', async ({ page }) => {
+  await page.goto('/');
+  const legend = page.getByLabel('热力图例');
+
+  await expect(legend).toContainText('低热力');
+  await expect(legend).toContainText('中热力');
+  await expect(legend).toContainText('高热力');
+});
+
+test('自动巡航显示下一个城区提示', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-action="cruise"]:visible').first().click();
+
+  await expect(page.locator('.cruise-next')).toContainText('下一个');
+  await expect(page.locator('.cruise-next')).toContainText(/中央商务区|滨河生活区|交通枢纽|创新园区|活力商业街|城市公园/);
+});
+
+test('选择城区后 3D 场景显示额外强调层', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /创新园区/ }).first().click();
+
+  const diagnostics = await page.evaluate(() => window.__citySceneDebug.getSceneDiagnostics());
+  expect(diagnostics).toMatchObject({
+    hasFog: true,
+    selectedDistrictId: 'innovation',
+    selectedHaloVisible: true
+  });
+  expect(diagnostics.selectedHaloScale).toBeGreaterThan(1);
+});
+
+test('手机端详情面板保留更多 3D 画面', async ({ page, isMobile }) => {
+  test.skip(!isMobile, '该测试只验证手机端面板高度');
+
+  await page.goto('/');
+  const panelRatio = await page.locator('.detail-panel').evaluate((panel) => {
+    const rect = panel.getBoundingClientRect();
+    return rect.height / window.innerHeight;
+  });
+
+  expect(panelRatio).toBeLessThanOrEqual(0.4);
+});
+
 test.describe('reduced motion', () => {
   test('keeps flow-line opacities stable', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });

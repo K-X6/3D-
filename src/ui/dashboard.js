@@ -9,6 +9,7 @@ export function renderDashboard({
   timeId,
   selectedDistrictId,
   autoCruise,
+  nextCruiseDistrictName,
   onTimeChange,
   onSelectDistrict,
   onResetCamera,
@@ -21,6 +22,7 @@ export function renderDashboard({
   const activeTrend = getTrend(activeDistrict, timeId);
   const cruiseLabel = autoCruise ? '暂停巡航' : '自动巡航';
   const cruiseState = autoCruise ? '巡航中' : '手动浏览';
+  const cruiseNextText = autoCruise && nextCruiseDistrictName ? `下一个：${nextCruiseDistrictName}` : '巡航未开启';
 
   root.innerHTML = `
     <header class="hud-header">
@@ -55,6 +57,7 @@ export function renderDashboard({
         <p class="eyebrow">${selectedDistrict ? '已选城区' : '当前最热城区'}</p>
         <h2>${activeDistrict.name}</h2>
         <p class="summary-text">热力 ${activeMetric.heat}，人流 ${formatNumber.format(activeMetric.people)}，能耗 ${activeMetric.energy}。</p>
+        <p class="cruise-next">${cruiseNextText}</p>
       </div>
       <dl class="detail-grid">
         <div><dt>热力分数</dt><dd>${activeMetric.heat}</dd></div>
@@ -62,6 +65,11 @@ export function renderDashboard({
         <div><dt>能耗</dt><dd>${activeMetric.energy}</dd></div>
         <div><dt>趋势</dt><dd>${activeTrend >= 0 ? '+' : ''}${activeTrend}</dd></div>
       </dl>
+      <div class="heat-legend" aria-label="热力图例">
+        <span><i class="legend-swatch is-low"></i>低热力</span>
+        <span><i class="legend-swatch is-mid"></i>中热力</span>
+        <span><i class="legend-swatch is-high"></i>高热力</span>
+      </div>
       <div class="panel-section">
         <p class="eyebrow">热门区域</p>
         <div class="district-list">

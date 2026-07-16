@@ -83,6 +83,8 @@ body {
 }
 
 .hud-header {
+  position: relative;
+  z-index: 3;
   max-width: 560px;
 }
 
@@ -146,6 +148,7 @@ h2 {
 
 .overview-panel {
   position: absolute;
+  z-index: 3;
   top: 176px;
   left: 24px;
   display: grid;
@@ -192,6 +195,7 @@ h2 {
 
 .detail-panel {
   position: absolute;
+  z-index: 3;
   top: 24px;
   right: 24px;
   width: min(360px, calc(100vw - 48px));
@@ -201,13 +205,70 @@ h2 {
 }
 
 .summary-text {
+  margin-bottom: 8px;
   color: #c7d8e6;
   line-height: 1.55;
+}
+
+.cruise-next {
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 14px;
+  padding: 6px 10px;
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  border-radius: 8px;
+  background: rgba(251, 191, 36, 0.1);
+  color: #ffe7a3;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .detail-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-bottom: 18px;
+}
+
+.heat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 10px;
+  border: 1px solid rgba(121, 246, 255, 0.16);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.heat-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: #c7d8e6;
+  font-size: 12px;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 8px;
+  border-radius: 999px;
+  box-shadow: 0 0 14px currentColor;
+}
+
+.legend-swatch.is-low {
+  background: #36a3ff;
+  color: #36a3ff;
+}
+
+.legend-swatch.is-mid {
+  background: #38d6b7;
+  color: #38d6b7;
+}
+
+.legend-swatch.is-high {
+  background: #ff5a3d;
+  color: #ff5a3d;
 }
 
 .district-list,
@@ -288,6 +349,7 @@ h2 {
 
 .time-control {
   position: absolute;
+  z-index: 3;
   left: 50%;
   bottom: 24px;
   display: flex;
@@ -306,6 +368,7 @@ h2 {
   pointer-events: none;
   position: absolute;
   inset: 0;
+  z-index: 2;
 }
 
 .district-label {
@@ -389,12 +452,22 @@ h2 {
     bottom: 86px;
     left: 14px;
     width: auto;
-    max-height: 42dvh;
+    max-height: 36dvh;
     padding: 14px;
   }
 
   .detail-panel h2 {
     font-size: 20px;
+  }
+
+  .summary-text,
+  .cruise-next,
+  .heat-legend {
+    margin-bottom: 10px;
+  }
+
+  .detail-grid {
+    margin-bottom: 12px;
   }
 
   .time-control {

@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createBuildings, createFlowLines, createGround, createRoads, updateBuildingMesh } from './cityModel.js';
+import {
+  createBuildings,
+  createFlowLines,
+  createGround,
+  createRoads,
+  createSelectionHalo,
+  updateBuildingMesh
+} from './cityModel.js';
 
 export class CityScene {
   constructor({ container, districts, flowRoutes, timeId, reducedMotion, onSelect, onFrame, onUserCameraInteraction }) {
@@ -20,6 +27,7 @@ export class CityScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#06111f');
+    this.scene.fog = new THREE.Fog('#06111f', 18, 36);
     this.camera = new THREE.PerspectiveCamera(52, 1, 0.1, 100);
     this.camera.position.set(10, 12, 14);
 
@@ -39,6 +47,8 @@ export class CityScene {
 
     this.scene.add(createGround());
     this.scene.add(createRoads());
+    this.selectionHalo = createSelectionHalo();
+    this.scene.add(this.selectionHalo);
     const { group, meshes } = createBuildings(districts, timeId);
     this.buildingGroup = group;
     this.buildingMeshes = meshes;
@@ -129,6 +139,7 @@ export class CityScene {
   selectDistrict(districtId) {
     this.selectedDistrictId = districtId;
     this.refreshBuildings();
+    this.updateSelectionHalo();
   }
 
   updateTime(timeId) {
@@ -141,6 +152,20 @@ export class CityScene {
       const mesh = this.buildingMeshes.get(district.id);
       updateBuildingMesh(mesh, district, this.timeId, district.id === this.selectedDistrictId);
     });
+  }
+
+  updateSelectionHalo() {
+    const district = this.districts.find((item) => item.id === this.selectedDistrictId);
+    if (!district) {
+      this.selectionHalo.visible = false;
+      return;
+    }
+
+    const baseScale = Math.max(district.width, district.depth) * 0.72;
+    this.selectionHalo.position.set(district.x, 0.14, district.z);
+    this.selectionHalo.scale.set(baseScale, baseScale, 1);
+    this.selectionHalo.userData.baseScale = baseScale;
+    this.selectionHalo.visible = true;
   }
 
   resetCamera() {
@@ -185,6 +210,15 @@ export class CityScene {
     return this.flowGroup.children.map((line) => line.material.opacity);
   }
 
+  getSceneDiagnostics() {
+    return {
+      hasFog: Boolean(this.scene.fog),
+      selectedDistrictId: this.selectedDistrictId,
+      selectedHaloVisible: this.selectionHalo.visible,
+      selectedHaloScale: this.selectionHalo.scale.x
+    };
+  }
+
   getDistrictScreenPoint(districtId) {
     const mesh = this.buildingMeshes.get(districtId);
     if (!mesh) {
@@ -206,6 +240,11 @@ export class CityScene {
       this.flowGroup.children.forEach((line, index) => {
         line.material.opacity = 0.35 + Math.sin(Date.now() * 0.003 + index + line.userData.phase) * 0.25;
       });
+      if (this.selectionHalo.visible) {
+        const pulse = 1 + Math.sin(Date.now() * 0.004) * 0.06;
+        const baseScale = this.selectionHalo.userData.baseScale;
+        this.selectionHalo.scale.set(baseScale * pulse, baseScale * pulse, 1);
+      }
     }
     this.updateCameraGoal();
     this.controls.update();
