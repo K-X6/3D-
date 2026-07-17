@@ -1,5 +1,8 @@
 const REQUIRED_TEXT_FIELDS = ['level', 'path', 'coverage', 'version', 'crs', 'source', 'license', 'checksum', 'mode'];
 const PUBLISHABLE_PROVENANCE_FIELDS = ['source', 'version', 'crs', 'license', 'checksum'];
+const PUBLISHED_MAP_PATH_PREFIX = '/maps/published/';
+const PUBLISHED_MODE = 'published';
+const PLACEHOLDER_METADATA_PATTERN = /(^|[^a-z0-9])(unverified|test|synthetic|fixture|placeholder|example|sample|mock)(?=$|[^a-z0-9])/i;
 
 export function createMapManifest(entries) {
   if (!Array.isArray(entries)) {
@@ -59,6 +62,49 @@ export function createMapManifest(entries) {
     getScope: (adcode) => scopes.get(String(adcode)),
     listScopes: () => Object.freeze([...scopes.values()])
   });
+}
+
+export function assertPublishedMapManifest(manifest) {
+  if (!manifest?.listScopes) {
+    throw new Error('Published map manifest is required');
+  }
+
+  for (const scope of manifest.listScopes()) {
+    assertPublishedMapScope(scope);
+  }
+  return manifest;
+}
+
+export function assertPublishedMapScope(scope) {
+  const scopeAdcode = String(scope?.scopeAdcode ?? 'unknown');
+  if (scope?.publishable !== true) {
+    throw new Error(`Production map scope ${scopeAdcode} is not publishable`);
+  }
+  if (scope.mode !== PUBLISHED_MODE) {
+    throw new Error(`Production map scope ${scopeAdcode} must use published mode`);
+  }
+  if (typeof scope.path !== 'string' || !scope.path.startsWith(PUBLISHED_MAP_PATH_PREFIX)) {
+    throw new Error(`Production map scope ${scopeAdcode} must use a published map path`);
+  }
+
+  const placeholderField = PUBLISHABLE_PROVENANCE_FIELDS.find((field) => (
+    typeof scope[field] !== 'string'
+      || !scope[field].trim()
+      || PLACEHOLDER_METADATA_PATTERN.test(scope[field])
+  ));
+  if (placeholderField) {
+    throw new Error(`Production map scope ${scopeAdcode} has placeholder provenance: ${placeholderField}`);
+  }
+  return scope;
+}
+
+export function isPublishedMapScopeEligible(scope) {
+  try {
+    assertPublishedMapScope(scope);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function normalizeAdcode(value, field) {

@@ -1,3 +1,5 @@
+import { assertPublishedMapScope } from './mapManifest.js';
+
 export class MapLoadError extends Error {
   constructor(message, status) {
     super(message);
@@ -17,7 +19,8 @@ export function createMapRepository({
   fetchImpl = fetch,
   fixtures = {},
   manifest,
-  allowFixtureFallback = false
+  allowFixtureFallback = false,
+  requirePublishedScopes = false
 } = {}) {
   async function loadScope(adcode, { signal } = {}) {
     const scopeAdcode = String(adcode);
@@ -28,6 +31,9 @@ export function createMapRepository({
     const scopeEntry = manifest.getScope(scopeAdcode);
     if (!scopeEntry) {
       throw new MapValidationError(`Map manifest does not contain scope ${scopeAdcode}`);
+    }
+    if (requirePublishedScopes) {
+      assertPublishedMapScope(scopeEntry);
     }
     const source = scopeEntry.path;
 

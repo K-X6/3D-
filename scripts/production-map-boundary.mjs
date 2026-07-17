@@ -1,9 +1,10 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { assertPublishedMapManifest } from '../src/map/mapManifest.js';
 
 const FORBIDDEN_LITERAL = 'local-only';
 
-export async function assertProductionMapBoundary(outputDirectory) {
+export async function assertProductionMapBoundary(outputDirectory, { manifest } = {}) {
   const root = path.resolve(outputDirectory);
   const outputStats = await stat(root).catch((error) => {
     if (error?.code === 'ENOENT') return null;
@@ -11,6 +12,10 @@ export async function assertProductionMapBoundary(outputDirectory) {
   });
   if (!outputStats?.isDirectory()) {
     throw new Error(`Production output directory does not exist: ${root}`);
+  }
+
+  if (manifest) {
+    assertPublishedMapManifest(manifest);
   }
 
   const localOnlyDirectory = path.join(root, 'maps', 'local-only');

@@ -90,6 +90,26 @@ describe('map repository', () => {
     });
   });
 
+  it.each([
+    ['is not publishable', { publishable: false }, /not publishable/i],
+    ['does not use published mode', { mode: 'fixture' }, /published mode/i],
+    ['does not use a published map path', { path: '/maps/local-only/100000.json' }, /published map path/i],
+    ['contains placeholder provenance', { source: 'synthetic-test-geometry' }, /placeholder provenance.*source/i]
+  ])('rejects a production scope that %s before requesting the network', async (_description, overrides, message) => {
+    let fetchCalls = 0;
+    const repository = createMapRepository({
+      manifest: createMapManifest([publishedScopeEntry(['440100'], overrides)]),
+      requirePublishedScopes: true,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return response(200, validGeoJson);
+      }
+    });
+
+    await expect(repository.loadScope('100000')).rejects.toThrow(message);
+    expect(fetchCalls).toBe(0);
+  });
+
   it('uses the matching fixture when the local-only map returns 404', async () => {
     const fixture = featureCollection([polygonFeature('110101', 'Dongcheng')]);
     const repository = createMapRepository({
@@ -260,7 +280,7 @@ function scopeEntry(expectedChildAdcodes) {
   };
 }
 
-function publishedScopeEntry(expectedChildAdcodes) {
+function publishedScopeEntry(expectedChildAdcodes, overrides = {}) {
   return {
     ...scopeEntry(expectedChildAdcodes),
     path: '/maps/published/100000.json',
@@ -269,6 +289,7 @@ function publishedScopeEntry(expectedChildAdcodes) {
     license: 'CC-BY-4.0',
     checksum: 'sha256:reviewed',
     publishable: true,
-    mode: 'published'
+    mode: 'published',
+    ...overrides
   };
 }

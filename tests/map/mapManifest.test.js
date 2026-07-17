@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMapManifest } from '../../src/map/mapManifest.js';
+import { assertPublishedMapManifest, createMapManifest } from '../../src/map/mapManifest.js';
 
 const rootEntry = {
   scopeAdcode: '100000',
@@ -50,4 +50,26 @@ describe('map manifest', () => {
       }])).toThrow(new RegExp(field, 'i'));
     }
   );
+
+  it.each([
+    ['is not publishable', { publishable: false }, /not publishable/i],
+    ['does not use published mode', { mode: 'fixture' }, /published mode/i],
+    ['does not use a published map path', { path: '/maps/local-only/100000.json' }, /published map path/i],
+    ['contains placeholder provenance', { license: 'unverified' }, /placeholder provenance.*license/i]
+  ])('rejects a production manifest scope that %s', (_description, overrides, message) => {
+    const manifest = createMapManifest([{
+      ...rootEntry,
+      path: '/maps/published/100000.json',
+      coverage: 'exact',
+      version: '2026-07-18',
+      source: 'national-boundary-authority',
+      license: 'CC-BY-4.0',
+      checksum: 'sha256:reviewed',
+      publishable: true,
+      mode: 'published',
+      ...overrides
+    }]);
+
+    expect(() => assertPublishedMapManifest(manifest)).toThrow(message);
+  });
 });

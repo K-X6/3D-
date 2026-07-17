@@ -1,9 +1,5 @@
 import { assertScopeMatchesManifest, MapValidationError } from './mapRepository.js';
-
-const PUBLISHED_MAP_PATH_PREFIX = '/maps/published/';
-const PUBLISHED_MODE = 'published';
-const PUBLICATION_METADATA_FIELDS = ['source', 'license', 'version', 'crs', 'checksum'];
-const PLACEHOLDER_METADATA_PATTERN = /(^|[^a-z0-9])(unverified|test|synthetic|fixture|placeholder|example|sample|mock)(?=$|[^a-z0-9])/i;
+import { isPublishedMapScopeEligible } from './mapManifest.js';
 
 export async function auditMapPackage({ manifest, loadGeoJson }) {
   const issues = [];
@@ -13,7 +9,7 @@ export async function auditMapPackage({ manifest, loadGeoJson }) {
     if (!scope.publishable) {
       issues.push({ scopeAdcode: scope.scopeAdcode, code: 'not-publishable' });
     }
-    if (!isApprovedPublication(scope)) {
+    if (!isPublishedMapScopeEligible(scope)) {
       issues.push({ scopeAdcode: scope.scopeAdcode, code: 'unapproved-publication' });
     }
 
@@ -44,13 +40,4 @@ export async function auditMapPackage({ manifest, loadGeoJson }) {
     issues: Object.freeze(issues),
     checkedScopes: scopes.length
   });
-}
-
-function isApprovedPublication(scope) {
-  return scope.publishable
-    && scope.mode === PUBLISHED_MODE
-    && scope.path.startsWith(PUBLISHED_MAP_PATH_PREFIX)
-    && PUBLICATION_METADATA_FIELDS.every(
-      (field) => !PLACEHOLDER_METADATA_PATTERN.test(scope[field])
-    );
 }
