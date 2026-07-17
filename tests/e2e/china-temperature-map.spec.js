@@ -9,7 +9,7 @@ const BEIJING_PATH = ['100000', '110000'];
 
 async function openFixtureApp(page, routeMapRequest = (route) => route.fulfill({ status: 404 })) {
   await page.route('**/maps/local-only/*.json', routeMapRequest);
-  await page.goto('/');
+  await page.goto('/?fixtures=1');
   await expect(page.locator('#app')).toHaveAttribute('data-app-ready', 'true');
 }
 
@@ -193,7 +193,8 @@ test('全国选择广东并显示一致的详情和选中状态', async ({ page 
 
   await expect(guangdongSelect).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#detail-title')).toHaveText('广东省');
-  await expect(page.locator('.region-detail')).toContainText('30.0°C');
+  await expect(page.locator('.detail-summary-value')).toHaveText('30.0°C');
+  await expect(page.locator('.region-detail')).toContainText('当前温度暂无数据');
   await expect.poll(async () => (await getState(page)).selectedAdcode).toBe('440000');
 });
 
@@ -218,7 +219,7 @@ test('天气可选字段缺失时显示暂无数据而不泄露程序值', async
   await page.locator('[data-region-select="820000"]').click();
 
   const detail = page.locator('.region-detail');
-  await expect(detail).toContainText('31.0°C');
+  await expect(detail).toContainText('31°C');
   await expect(detail).toContainText('暂无数据');
   await expect(detail).not.toContainText(/undefined|null|NaN/);
 });
@@ -249,10 +250,17 @@ test('广东和广州逐层下钻，天河作为叶子终止', async ({ page }) 
   await openFixtureApp(page);
 
   await drillInto(page, '440000', GUANGDONG_PATH);
+  await expect(page.locator('[data-region-select="440000"]')).toHaveCount(0);
+  await expect(page.locator('[data-region-select="440100"]')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '行政区面包屑' }).getByRole('button'))
+    .toHaveText(['全国', '广东']);
   await expect(regionRow(page, '440100')).toContainText('广州市');
   await drillInto(page, '440100', GUANGZHOU_PATH);
 
   const tianheRow = regionRow(page, '440106');
+  await expect(page.locator('[data-region-select="440100"]')).toHaveCount(0);
+  await expect(page.locator('[data-region-select="440106"]')).toBeVisible();
+  await expect(page.locator('[data-region-drill="440106"]')).toHaveCount(0);
   await expect(tianheRow).toContainText('天河区');
   await expect(tianheRow.locator('[data-region-drill="440106"]')).toHaveCount(0);
   await tianheRow.locator('[data-region-select="440106"]').click();
@@ -358,7 +366,7 @@ test('延迟广东响应不能覆盖随后提交的北京导航', async ({ page 
     };
   });
   await page.route('**/maps/local-only/*.json', (route) => route.fulfill({ status: 404 }));
-  await page.goto('/');
+  await page.goto('/?fixtures=1');
   await expect(page.locator('#app')).toHaveAttribute('data-app-ready', 'true');
 
   await page.locator('[data-region-drill="440000"]').click();
@@ -394,6 +402,28 @@ test('本地父地图进入缺失子地图后切换为合成地图来源', async
   await drillInto(page, '440000', GUANGDONG_PATH);
   await expect(page.locator('.data-notes')).toContainText('合成测试地图');
   await expect.poll(async () => (await getState(page)).currentScope.provenance.mode).toBe('fixture');
+});
+
+test('用户模式缺少子地图时保留全国地图而不显示合成矩形', async ({ page }) => {
+  await page.route('**/maps/local-only/*.json', (route) => {
+    if (route.request().url().endsWith('/100000.json')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mapFixtures['100000'])
+      });
+    }
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto('/');
+  await expect(page.locator('#app')).toHaveAttribute('data-app-ready', 'true');
+  await page.locator('[data-region-select="440000"]').click();
+  await page.locator('[data-region-drill="440000"]').last().click();
+
+  await expect(page.getByRole('alert')).toContainText('广东省地图加载失败');
+  await expectCommittedPath(page, ROOT_PATH);
+  await expect.poll(async () => (await getState(page)).currentScope.adcode).toBe('100000');
+  await expect(page.locator('.data-notes')).not.toContainText('合成测试地图');
 });
 
 test('DOM 地区列表支持键盘选择和键盘下钻', async ({ page }) => {
@@ -578,7 +608,7 @@ test('375、768 和 1440 视口均无横向溢出', async ({ page }) => {
     { width: 1440, height: 920 }
   ]) {
     await page.setViewportSize(viewport);
-    await page.goto('/');
+    await page.goto('/?fixtures=1');
     await expect(page.locator('#app')).toHaveAttribute('data-app-ready', 'true');
     const dimensions = await page.evaluate(() => ({
       viewportWidth: window.innerWidth,
@@ -644,7 +674,7 @@ test('首次地图加载被搜索导航替换后仍进入就绪状态', async ({
   });
   await page.route('**/maps/local-only/*.json', (route) => route.fulfill({ status: 404 }));
 
-  await page.goto('/');
+  await page.goto('/?fixtures=1');
   await expect.poll(() => page.evaluate(() => window.__rootMapRequest.requested)).toBe(true);
   await expect(page.locator('#app')).not.toHaveAttribute('data-app-ready', 'true');
 
