@@ -6,13 +6,18 @@ import {
   roundTemperature,
   summarizeVisibleRegions
 } from '../../src/weather/temperatureMetrics.js';
-import { weatherFixtureByAdcode } from '../../src/data/fixtures/weatherFixture.js';
+import { WEATHER_FIXTURE_LABEL, weatherFixtureByAdcode } from '../../src/data/fixtures/weatherFixture.js';
 
 describe('temperature metrics', () => {
   it('rounds before applying fixed color bands', () => {
     expect(roundTemperature(27.97)).toBe(28);
     expect(getTemperatureColor(27.97)).toBe('#f08a24');
     expect(getTemperatureColor(null)).toBe('#62717d');
+  });
+
+  it('rounds temperatures to one decimal before choosing a color band', () => {
+    expect(roundTemperature(27.5)).toBe(27.5);
+    expect(getTemperatureColor(27.5)).toBe('#d6bd35');
   });
 
   it('returns null for every missing or non-finite temperature', () => {
@@ -78,10 +83,34 @@ describe('temperature metrics', () => {
     });
   });
 
+  it('sorts aggregate valid times by their actual instant and ignores invalid timestamps', () => {
+    expect(
+      aggregateTemperature(
+        [
+          { temperature: 30, freshness: 'fresh', validAt: '2026-07-17T12:00:00+08:00' },
+          { temperature: 32, freshness: 'fresh', validAt: '2026-07-17T06:30:00+00:00' },
+          { temperature: 31, freshness: 'fresh', validAt: 'not-a-timestamp' }
+        ],
+        3
+      )
+    ).toMatchObject({
+      earliestValidAt: '2026-07-17T12:00:00+08:00',
+      latestValidAt: '2026-07-17T06:30:00+00:00'
+    });
+  });
+
   it('uses stable adcode ordering for tied rankings', () => {
     const summary = summarizeVisibleRegions([
       { adcode: '2', name: '乙', temperature: 20 },
       { adcode: '1', name: '甲', temperature: 20 }
+    ]);
+    expect(summary.ranked.map((item) => item.adcode)).toEqual(['1', '2']);
+  });
+
+  it('uses adcode ordering when temperatures tie after rounding to one decimal', () => {
+    const summary = summarizeVisibleRegions([
+      { adcode: '2', name: '乙', temperature: 20.04 },
+      { adcode: '1', name: '甲', temperature: 20.0 }
     ]);
     expect(summary.ranked.map((item) => item.adcode)).toEqual(['1', '2']);
   });
@@ -127,5 +156,11 @@ describe('temperature metrics', () => {
       fetchedAt: '2026-07-17T12:00:00+08:00',
       source: 'fixture'
     });
+  });
+
+  it('exports a frozen Chinese fixture label while keeping record sources fixed', () => {
+    expect(WEATHER_FIXTURE_LABEL).toBe('模型估算测试数据');
+    expect(Object.isFrozen(WEATHER_FIXTURE_LABEL)).toBe(true);
+    expect(Object.values(weatherFixtureByAdcode).every((record) => record.source === 'fixture')).toBe(true);
   });
 });

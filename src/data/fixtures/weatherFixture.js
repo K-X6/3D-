@@ -1,5 +1,7 @@
 const FIXTURE_TIME = '2026-07-17T12:00:00+08:00';
 
+export const WEATHER_FIXTURE_LABEL = '模型估算测试数据';
+
 export const weatherFixtureByAdcode = Object.freeze({
   '440100': record('440100', 30.0),
   '440106': record('440106', 31.2),
