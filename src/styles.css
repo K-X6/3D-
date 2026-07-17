@@ -783,6 +783,10 @@ h2 {
     padding: 9px;
   }
 
+  .temperature-legend.is-detail-collapsed {
+    bottom: 58px;
+  }
+
   .temperature-legend h2 {
     margin-bottom: 6px;
     font-size: 12px;

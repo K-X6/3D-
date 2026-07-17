@@ -92,7 +92,7 @@ export function renderDashboard({ root, model, onIntent }) {
 
     ${renderOperationStatus(model)}
 
-    <section class="temperature-legend" aria-label="温度图例">
+    <section class="temperature-legend ${model.detailsOpen ? '' : 'is-detail-collapsed'}" aria-label="温度图例">
       <h2>温度图例</h2>
       <div class="legend-items">
         ${TEMPERATURE_BANDS.map((band, index) => legendItem(TEMPERATURE_LEGEND_LABELS[index], band.color)).join('')}

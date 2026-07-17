@@ -246,6 +246,8 @@ export class ThreeMapRenderer {
 
   getDiagnostics() {
     return {
+      baseRegionDepth: BASE_REGION_DEPTH,
+      selectedOffset: SELECTED_OFFSET,
       regionCount: this.regionMeshes.size,
       meshCount: [...this.regionMeshes.values()].reduce((count, meshes) => count + meshes.length, 0),
       selectedAdcode: this.selectedAdcode,

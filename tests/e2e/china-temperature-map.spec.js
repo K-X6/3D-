@@ -624,6 +624,38 @@ test('隔离 canvas 截图包含地图像素和预期温度色族', async ({ pag
   expect(metrics.temperatureFamilyPixels, JSON.stringify(metrics)).toBeGreaterThan(minimumTemperaturePixels);
 });
 
+test('renderer diagnostics expose bounded immutable rendering metrics', async ({ page }) => {
+  await openFixtureApp(page);
+
+  const diagnostics = (await getState(page)).renderer;
+  expect(diagnostics.baseRegionDepth).toBe(0.18);
+  expect(diagnostics.selectedOffset).toBeLessThanOrEqual(0.22);
+  expect(Object.values(diagnostics).some((value) => Array.isArray(value))).toBe(false);
+});
+
+test('selection precedes each administrative drill down to the Tianhe leaf', async ({ page }) => {
+  test.slow();
+  await openFixtureApp(page);
+
+  await page.locator('[data-region-select="440000"]').click();
+  await expect(page.locator('#detail-title')).toHaveText('广东省');
+  await expectCommittedPath(page, ROOT_PATH);
+
+  await page.locator('[data-region-drill="440000"]').click();
+  await expectCommittedPath(page, GUANGDONG_PATH);
+  await expect(page.locator('[data-region-select="440100"]')).toBeVisible();
+
+  await page.locator('[data-region-select="440100"]').click();
+  await expect(page.locator('#detail-title')).toHaveText('广州市');
+  await page.locator('[data-region-drill="440100"]').click();
+  await expectCommittedPath(page, GUANGZHOU_PATH);
+
+  await page.locator('[data-region-select="440106"]').click();
+  await expect(page.locator('#detail-title')).toHaveText('天河区');
+  await expect(page.locator('[data-region-drill="440106"]')).toHaveCount(0);
+  await expect(page.locator('.region-detail')).toContainText('31.2°C');
+});
+
 test('所有可见普通控件的点击区域至少为 44px', async ({ page }) => {
   await openFixtureApp(page);
   await expectVisibleControlsAtLeast44(page, '首屏');
@@ -649,6 +681,7 @@ test('375、768 和 1440 视口均无横向溢出', async ({ page }) => {
 
   for (const viewport of [
     { width: 375, height: 812 },
+    { width: 393, height: 852 },
     { width: 768, height: 1024 },
     { width: 1440, height: 920 }
   ]) {
@@ -667,6 +700,21 @@ test('375、768 和 1440 视口均无横向溢出', async ({ page }) => {
       documentWidth: viewport.width,
       appWidth: viewport.width
     });
+
+    const layout = await page.evaluate(() => ({
+      viewportWidth: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      canvas: document.querySelector('canvas').getBoundingClientRect().toJSON(),
+      weatherOverflow: [...document.querySelectorAll('.weather-grid dt, .weather-grid dd')]
+        .some((node) => node.scrollWidth > node.clientWidth)
+    }));
+    expect(layout.documentWidth).toBe(layout.viewportWidth);
+    expect(layout.canvas.width).toBe(layout.viewportWidth);
+    expect(layout.weatherOverflow).toBe(false);
+    await expectVisibleControlsAtLeast44(page, `${viewport.width}px 分层地图天气详情`);
+
+    const metrics = await captureIsolatedCanvasMetrics(page);
+    expect(metrics.nonBackgroundPixels, JSON.stringify(metrics)).toBeGreaterThan(500);
   }
 });
 
@@ -677,6 +725,12 @@ test('移动端详情折叠状态在巡游重渲染后保持', async ({ page }) 
   const details = page.locator('.detail-panel');
   await details.locator(':scope > summary').click();
   await expect(details).not.toHaveAttribute('open', '');
+  const canvasCenterHit = await page.locator('canvas').evaluate((canvas) => {
+    const rect = canvas.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return { tagName: hit?.tagName, className: hit?.className };
+  });
+  expect(canvasCenterHit).toEqual({ tagName: 'CANVAS', className: '' });
   await page.getByRole('button', { name: '自动巡游' }).click();
   await expect.poll(async () => (await getState(page)).cruiseEnabled).toBe(true);
   await expect(details).not.toHaveAttribute('open', '');
@@ -699,7 +753,9 @@ test('startup 重试再次失败只更新错误而不产生未处理 rejection',
   await expect.poll(() => requestCount).toBe(2);
   await expect(page.getByRole('alert')).toContainText('中国温度地图启动失败');
   await expect(page.getByRole('button', { name: '重试当前操作' })).toBeFocused();
-  await page.waitForTimeout(100);
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
   expect(pageErrors).toEqual([]);
 });
 
@@ -762,6 +818,11 @@ test('子地图加载期间禁用巡游且不会保留旧层级巡游队列', as
   await page.locator('.region-detail [data-region-drill="440000"]').click();
   await expect.poll(async () => (await getState(page)).pendingPath).toEqual(GUANGDONG_PATH);
   await expect.poll(() => page.evaluate(() => window.__guangdongMapRequest.requested)).toBe(true);
+
+  const loadingMetrics = await captureIsolatedCanvasMetrics(page);
+  expect(loadingMetrics.nonBackgroundPixels, JSON.stringify(loadingMetrics)).toBeGreaterThan(500);
+  await expectCommittedPath(page, ROOT_PATH);
+  await expect(page.getByRole('status')).toContainText('广东省');
 
   const cruiseButton = page.getByRole('button', { name: '自动巡游' });
   await expect(cruiseButton).toBeDisabled();
