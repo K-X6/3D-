@@ -2,28 +2,21 @@ import './styles.css';
 import { createTemperatureMapApp } from './app/createTemperatureMapApp.js';
 import { createAdministrativeTree } from './admin/administrativeTree.js';
 import { administrativeFixture } from './data/fixtures/administrativeFixture.js';
-import { mapFixtures } from './data/fixtures/mapFixtures.js';
-import { mapManifestFixture } from './data/fixtures/mapManifestFixture.js';
 import { weatherFixtureByAdcode } from './data/fixtures/weatherFixture.js';
-import { localPrototypeMapManifest } from './data/localPrototypeMapManifest.js';
+import { mapRuntime } from '@map-runtime';
 import { createMapRepository } from './map/mapRepository.js';
 import { ThreeMapRenderer } from './map/ThreeMapRenderer.js';
 
 const root = document.querySelector('#app');
 const tree = createAdministrativeTree(administrativeFixture);
-const fixtureMode = import.meta.env.DEV
-  && new URLSearchParams(window.location.search).get('fixtures') === '1';
-const mapRepository = createMapRepository({
-  fixtures: mapFixtures,
-  manifest: fixtureMode ? mapManifestFixture : localPrototypeMapManifest,
-  allowFixtureFallback: fixtureMode
-});
+const mapRepository = createMapRepository(mapRuntime);
 
 const app = createTemperatureMapApp({
   root,
   tree,
   weatherByAdcode: weatherFixtureByAdcode,
   mapRepository,
+  startupFailureMessage: mapRuntime.startupFailureMessage,
   rendererFactory: (options) => new ThreeMapRenderer(options)
 });
 

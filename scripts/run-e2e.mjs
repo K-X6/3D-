@@ -7,11 +7,21 @@ import { isServerReady } from './server-readiness.mjs';
 const host = '127.0.0.1';
 const port = await getFreePort();
 const url = `http://${host}:${port}`;
+const production = process.argv.includes('--production');
+const playwrightArgs = process.argv.slice(2).filter((argument) => argument !== '--production');
 
 const vite = spawn(
   process.execPath,
-  ['./node_modules/vite/bin/vite.js', '--host', host, '--port', String(port), '--strictPort'],
-  { stdio: 'inherit', shell: false }
+  [
+    './node_modules/vite/bin/vite.js',
+    ...(production ? ['preview'] : []),
+    '--host',
+    host,
+    '--port',
+    String(port),
+    '--strictPort'
+  ],
+  { stdio: 'inherit', shell: false, windowsHide: true }
 );
 
 let shuttingDown = false;
@@ -67,12 +77,17 @@ function waitForServer() {
 }
 
 function runPlaywright() {
-  const args = ['./node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(2)];
+  const args = ['./node_modules/@playwright/test/cli.js', 'test', ...playwrightArgs];
   return new Promise((resolve) => {
     const runner = spawn(process.execPath, args, {
       stdio: 'inherit',
       shell: false,
-      env: { ...process.env, E2E_PORT: String(port) }
+      windowsHide: true,
+      env: {
+        ...process.env,
+        E2E_PORT: String(port),
+        E2E_PRODUCTION: production ? '1' : '0'
+      }
     });
     runner.on('exit', (code) => resolve(code ?? 1));
   });

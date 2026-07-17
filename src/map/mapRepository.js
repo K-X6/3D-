@@ -1,5 +1,3 @@
-import { mapFixtures } from '../data/fixtures/mapFixtures.js';
-
 export class MapLoadError extends Error {
   constructor(message, status) {
     super(message);
@@ -17,7 +15,7 @@ export class MapValidationError extends Error {
 
 export function createMapRepository({
   fetchImpl = fetch,
-  fixtures = mapFixtures,
+  fixtures = {},
   manifest,
   allowFixtureFallback = false
 } = {}) {

@@ -25,7 +25,7 @@ const ICONS = { Search, RotateCcw, Play, Pause, ChevronLeft, MapPin };
 export function renderDashboard({ root, model, onIntent }) {
   const { contentRoot, liveRegion } = ensureDashboardRoots(root);
   const selectedRegion = model.regions.find((region) => region.adcode === model.selectedAdcode);
-  const detailRegion = selectedRegion ?? model.summary.hottest ?? null;
+  const detailRegion = selectedRegion ?? null;
   const canGoBack = model.committedPath.length > 1 && !model.loading;
   let sourceLabel = '地图尚未加载';
   if (model.provenance?.mode === 'local-only') sourceLabel = '本地地图文件';
@@ -285,7 +285,6 @@ function renderRegionRow(region, selectedAdcode) {
         </span>
         <b>${formatRegionTemperature(region)}</b>
       </button>
-      ${region.canDrillDown ? `<button class="region-drill" type="button" data-region-drill="${escapeAttribute(region.adcode)}">进入</button>` : ''}
     </div>
   `;
 }

@@ -1,8 +1,10 @@
-# Local map data
+# Map data publication boundary
 
-Files in `local-only` must never be committed. Synthetic maps keep tests and builds deterministic.
+Unverified developer files live in `.local/maps/local-only` and are served only by the Vite development
+server. They must never be committed or copied into a production artifact.
 
-Future real map files must be recorded in the national data inventory with their source, license,
-coordinate reference system, review status, and checksum.
+Future production files belong in `public/maps/published` only after they are recorded in the national
+data inventory with their source, license, coordinate reference system, review status, and checksum.
+Their reviewed entries must then be added to `src/data/publishedMapManifest.js`.
 
 The synthetic shapes in `src/data/fixtures/mapFixtures.js` are test geometry, not compliant maps of China.

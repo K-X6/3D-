@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
+    "build": "vite build && node scripts/assert-production-map-boundary.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test:unit": "vitest run",
     "audit:maps": "node scripts/audit-map-package.mjs",
     "test:e2e": "node scripts/run-e2e.mjs",
+    "test:e2e:production": "npm run build && node scripts/run-e2e.mjs --production tests/e2e/production-gate.spec.js --project=desktop",
     "test": "npm run test:unit && npm run build && npm run test:e2e"
   },
   "dependencies": {

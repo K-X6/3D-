@@ -16,7 +16,14 @@ const AGGREGATE_REGION_TYPES = new Set([
   'special-administrative-region'
 ]);
 
-export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapRepository, rendererFactory }) {
+export function createTemperatureMapApp({
+  root,
+  tree,
+  weatherByAdcode,
+  mapRepository,
+  rendererFactory,
+  startupFailureMessage = '中国温度地图启动失败，请重试当前操作。'
+}) {
   if (!root) throw new Error('Temperature map root is required');
 
   delete root.dataset.appReady;
@@ -129,12 +136,16 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
 
       case 'DRILL_DOWN': {
         stopCruise();
-        if (!tree.canDrillDown(intent.adcode)) return undefined;
+        if (state.selectedAdcode !== String(intent.adcode) || !tree.canDrillDown(intent.adcode)) {
+          return undefined;
+        }
         const targetPath = tree.getPath(intent.adcode).map((node) => node.adcode);
         return navigate({
           targetPath,
           operation: 'drill-down',
+          navigationAction: { type: 'DRILL_DOWN', adcode: intent.adcode },
           focusReturnTarget: { type: 'drill', adcode: intent.adcode, targetPath },
+          failureFocusTarget: { type: 'retry' },
           announcementText: `正在进入${tree.getNode(intent.adcode)?.name ?? '目标地区'}。`
         });
       }
@@ -257,15 +268,21 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
     startup = false,
     rejectOnFailure = false,
     focusReturnTarget = null,
-    failureFocusTarget = null
+    failureFocusTarget = null,
+    navigationAction = null
   }) {
     if (destroyed) return;
     const normalizedPath = targetPath.map(String);
     const targetAdcode = normalizedPath.at(-1);
 
+    const previousNavigationId = state.navigationId;
+    dispatch(navigationAction
+      ? { ...navigationAction, targetPath: normalizedPath, focusReturnTarget }
+      : { type: 'NAVIGATE_START', targetPath: normalizedPath, focusReturnTarget });
+    if (state.navigationId === previousNavigationId) return;
+
     activeNavigation?.controller.abort();
     const controller = new AbortController();
-    dispatch({ type: 'NAVIGATE_START', targetPath: normalizedPath, focusReturnTarget });
     const navigationId = state.navigationId;
     activeNavigation = { controller, navigationId };
     failedNavigation = null;
@@ -304,7 +321,7 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
       if (destroyed || navigationId !== state.navigationId || error?.name === 'AbortError') return;
       activeNavigation = null;
       const message = startup
-        ? '中国温度地图启动失败，请重试当前操作。'
+        ? startupFailureMessage
         : `${tree.getNode(targetAdcode)?.name ?? '目标地区'}地图加载失败，请重试当前操作。`;
       dispatch({
         type: 'NAVIGATE_FAIL',

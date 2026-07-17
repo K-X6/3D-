@@ -129,6 +129,32 @@ describe('map navigation state', () => {
     expect(next.committedPath).toEqual(state.committedPath);
   });
 
+  it('starts drill-down only when its target is the selected region', () => {
+    const selected = reduceMapState(createInitialMapState(), {
+      type: 'SELECT_REGION',
+      selectedAdcode: '440000'
+    });
+    const rejected = reduceMapState(selected, {
+      type: 'DRILL_DOWN',
+      adcode: '110000',
+      targetPath: ['100000', '110000'],
+      focusReturnTarget: { type: 'drill', adcode: '110000' }
+    });
+    const accepted = reduceMapState(selected, {
+      type: 'DRILL_DOWN',
+      adcode: '440000',
+      targetPath: ['100000', '440000'],
+      focusReturnTarget: { type: 'drill', adcode: '440000' }
+    });
+
+    expect(rejected).toBe(selected);
+    expect(accepted).toMatchObject({
+      navigationId: selected.navigationId + 1,
+      pendingPath: ['100000', '440000'],
+      selectedAdcode: '440000'
+    });
+  });
+
   it('resets navigation to the root and changes the cruise session', () => {
     const state = {
       ...createInitialMapState(),

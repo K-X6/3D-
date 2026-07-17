@@ -28,7 +28,12 @@ function regionRow(page, adcode) {
 }
 
 async function drillInto(page, adcode, expectedPath) {
-  await page.locator(`[data-region-drill="${adcode}"]`).last().click();
+  const row = regionRow(page, adcode);
+  await expect(row.locator(`[data-region-drill="${adcode}"]`)).toHaveCount(0);
+  await row.locator(`[data-region-select="${adcode}"]`).click();
+  await expect(page.locator('#detail-title')).toHaveText(await row.locator('strong').innerText());
+  await expect.poll(async () => (await getState(page)).selectedAdcode).toBe(adcode);
+  await page.locator(`.region-detail [data-region-drill="${adcode}"]`).click();
   await expectCommittedPath(page, expectedPath);
 }
 
@@ -102,13 +107,22 @@ async function analyzeCanvasScreenshot(page, screenshot) {
 }
 
 async function captureIsolatedCanvasMetrics(page) {
-  await page.locator('.dashboard-layer').evaluate((layer) => {
+  const dashboard = page.locator('.dashboard-layer');
+  const focusedAction = await page.evaluate(() => document.activeElement?.dataset.action ?? null);
+  await dashboard.evaluate((layer) => {
     layer.style.visibility = 'hidden';
   });
-  await page.evaluate(() => new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-  }));
-  return analyzeCanvasScreenshot(page, await page.locator('canvas').screenshot());
+  try {
+    await page.evaluate(() => new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    }));
+    return analyzeCanvasScreenshot(page, await page.locator('canvas').screenshot());
+  } finally {
+    await dashboard.evaluate((layer) => {
+      layer.style.visibility = '';
+    });
+    if (focusedAction) await page.locator(`[data-action="${focusedAction}"]`).focus();
+  }
 }
 
 async function expectVisibleControlsAtLeast44(page, stateLabel) {
@@ -369,10 +383,12 @@ test('延迟广东响应不能覆盖随后提交的北京导航', async ({ page 
   await page.goto('/?fixtures=1');
   await expect(page.locator('#app')).toHaveAttribute('data-app-ready', 'true');
 
-  await page.locator('[data-region-drill="440000"]').click();
+  await page.locator('[data-region-select="440000"]').click();
+  await page.locator('.region-detail [data-region-drill="440000"]').click();
   await expect.poll(async () => (await getState(page)).pendingPath).toEqual(GUANGDONG_PATH);
   await expect.poll(() => page.evaluate(() => window.__lateGuangdongFetch.requested)).toBe(true);
-  await page.locator('[data-region-drill="110000"]').click();
+  await page.locator('[data-region-select="110000"]').click();
+  await page.locator('.region-detail [data-region-drill="110000"]').click();
   await expectCommittedPath(page, BEIJING_PATH);
   await expect.poll(async () => (await getState(page)).currentScope.adcode).toBe('110000');
   await expect(regionRow(page, '110101')).toContainText('东城区');
@@ -405,6 +421,7 @@ test('本地父地图进入缺失子地图后切换为合成地图来源', async
 });
 
 test('用户模式缺少子地图时保留全国地图而不显示合成矩形', async ({ page }) => {
+  let childRequestCount = 0;
   await page.route('**/maps/local-only/*.json', (route) => {
     if (route.request().url().endsWith('/100000.json')) {
       return route.fulfill({
@@ -413,17 +430,44 @@ test('用户模式缺少子地图时保留全国地图而不显示合成矩形',
         body: JSON.stringify(mapFixtures['100000'])
       });
     }
-    return route.fulfill({ status: 404 });
+    childRequestCount += 1;
+    if (childRequestCount === 1) return route.fulfill({ status: 500, body: 'failed' });
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(mapFixtures['440000'])
+    });
   });
   await page.goto('/');
   await expect(page.locator('#app')).toHaveAttribute('data-app-ready', 'true');
   await page.locator('[data-region-select="440000"]').click();
-  await page.locator('[data-region-drill="440000"]').last().click();
+  const rootState = await getState(page);
+  const rootCanvasMetrics = await captureIsolatedCanvasMetrics(page);
+  await page.locator('.region-detail [data-region-drill="440000"]').click();
 
   await expect(page.getByRole('alert')).toContainText('广东省地图加载失败');
   await expectCommittedPath(page, ROOT_PATH);
-  await expect.poll(async () => (await getState(page)).currentScope.adcode).toBe('100000');
+  const failedState = await getState(page);
+  expect(failedState.currentScope.adcode).toBe('100000');
+  expect(failedState.renderer).toEqual(rootState.renderer);
+  expect(failedState.cameraHistory).toHaveLength(rootState.cameraHistory.length);
+  expect(failedState.renderer.regionCount).toBeGreaterThan(1);
   await expect(page.locator('.data-notes')).not.toContainText('合成测试地图');
+
+  const retry = page.getByRole('button', { name: '重试当前操作' });
+  await expect(retry).toBeFocused();
+  const failedCanvasMetrics = await captureIsolatedCanvasMetrics(page);
+  expect(failedCanvasMetrics.nonBackgroundPixels, JSON.stringify(failedCanvasMetrics)).toBeGreaterThan(500);
+  expect(failedCanvasMetrics.nonBackgroundPixels).toBeGreaterThan(rootCanvasMetrics.nonBackgroundPixels * 0.9);
+  expect(failedCanvasMetrics.temperatureFamilyPixels)
+    .toBeGreaterThan(rootCanvasMetrics.temperatureFamilyPixels * 0.9);
+  await retry.press('Enter');
+
+  await expectCommittedPath(page, GUANGDONG_PATH);
+  await expect.poll(() => childRequestCount).toBe(2);
+  const recoveredState = await getState(page);
+  expect(recoveredState.currentScope.adcode).toBe('440000');
+  expect(recoveredState.cameraHistory).toHaveLength(rootState.cameraHistory.length + 1);
 });
 
 test('DOM 地区列表支持键盘选择和键盘下钻', async ({ page }) => {
@@ -435,7 +479,8 @@ test('DOM 地区列表支持键盘选择和键盘下钻', async ({ page }) => {
   await expect(selectGuangdong).toBeFocused();
   await expect(selectGuangdong).toHaveAttribute('aria-pressed', 'true');
 
-  const drillGuangdong = regionRow(page, '440000').locator('[data-region-drill="440000"]');
+  await expect(regionRow(page, '440000').locator('[data-region-drill="440000"]')).toHaveCount(0);
+  const drillGuangdong = page.locator('.region-detail [data-region-drill="440000"]');
   await drillGuangdong.focus();
   await drillGuangdong.press('Enter');
   await expectCommittedPath(page, GUANGDONG_PATH);
@@ -713,7 +758,8 @@ test('子地图加载期间禁用巡游且不会保留旧层级巡游队列', as
   });
   await openFixtureApp(page);
 
-  await page.locator('[data-region-drill="440000"]').click();
+  await page.locator('[data-region-select="440000"]').click();
+  await page.locator('.region-detail [data-region-drill="440000"]').click();
   await expect.poll(async () => (await getState(page)).pendingPath).toEqual(GUANGDONG_PATH);
   await expect.poll(() => page.evaluate(() => window.__guangdongMapRequest.requested)).toBe(true);
 

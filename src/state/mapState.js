@@ -36,14 +36,11 @@ export function createInitialMapState() {
 export function reduceMapState(state, action) {
   switch (action.type) {
     case 'NAVIGATE_START':
-      return {
-        ...copyState(state),
-        navigationId: state.navigationId + 1,
-        pendingPath: cloneValue(action.targetPath),
-        focusReturnTarget: cloneValue(action.focusReturnTarget),
-        cruiseEnabled: false,
-        error: null
-      };
+      return startNavigation(state, action);
+
+    case 'DRILL_DOWN':
+      if (state.selectedAdcode !== String(action.adcode)) return state;
+      return startNavigation(state, action);
 
     case 'NAVIGATE_COMMIT':
       if (action.navigationId !== state.navigationId) return state;
@@ -89,4 +86,15 @@ export function reduceMapState(state, action) {
     default:
       return state;
   }
+}
+
+function startNavigation(state, action) {
+  return {
+    ...copyState(state),
+    navigationId: state.navigationId + 1,
+    pendingPath: cloneValue(action.targetPath),
+    focusReturnTarget: cloneValue(action.focusReturnTarget),
+    cruiseEnabled: false,
+    error: null
+  };
 }
