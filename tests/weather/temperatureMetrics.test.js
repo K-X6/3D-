@@ -151,6 +151,95 @@ describe('temperature metrics', () => {
     });
   });
 
+  it('keeps modeled weather fields exact and leaves omitted Macau fields null', () => {
+    expect(weatherFixtureByAdcode['440100']).toMatchObject({
+      condition: '多云',
+      feelsLike: 33,
+      high: 32,
+      low: 26,
+      humidity: 70,
+      windDirection: '东南风',
+      windLevel: '3级',
+      observedAt: '2026-07-17T12:00:00+08:00',
+      status: 'available'
+    });
+    expect(weatherFixtureByAdcode['440106']).toMatchObject({
+      temperature: 31.2,
+      condition: '多云',
+      feelsLike: 34.1,
+      high: 33,
+      low: 27,
+      humidity: 72,
+      windDirection: '东南风',
+      windLevel: '3级'
+    });
+    expect(weatherFixtureByAdcode['110101']).toMatchObject({
+      condition: '晴',
+      feelsLike: 26.3,
+      high: 30,
+      low: 21,
+      humidity: 42,
+      windDirection: '北风',
+      windLevel: '2级'
+    });
+    expect(weatherFixtureByAdcode['460100']).toMatchObject({
+      condition: '多云',
+      feelsLike: 39,
+      high: 36,
+      low: 28,
+      humidity: 76,
+      windDirection: '南风',
+      windLevel: '3级'
+    });
+    expect(weatherFixtureByAdcode['460200']).toMatchObject({
+      condition: '小雨',
+      feelsLike: 38,
+      high: 35,
+      low: 27,
+      humidity: 83,
+      windDirection: '东南风',
+      windLevel: '4级'
+    });
+    expect(weatherFixtureByAdcode['469005']).toMatchObject({
+      condition: '晴',
+      feelsLike: 40,
+      high: 37,
+      low: 28,
+      humidity: 68,
+      windDirection: '南风',
+      windLevel: '3级'
+    });
+    expect(weatherFixtureByAdcode['810001']).toMatchObject({
+      condition: '小雨',
+      feelsLike: 33.5,
+      high: 31,
+      low: 26,
+      humidity: 86,
+      windDirection: '东风',
+      windLevel: '3级'
+    });
+    expect(weatherFixtureByAdcode['820000']).toMatchObject({
+      temperature: 31,
+      condition: null,
+      feelsLike: null,
+      high: null,
+      low: null,
+      humidity: null,
+      windDirection: null,
+      windLevel: null,
+      status: 'available'
+    });
+    expect(weatherFixtureByAdcode['710100']).toMatchObject({
+      condition: '多云',
+      feelsLike: 31,
+      high: 31,
+      low: 25,
+      humidity: 74,
+      windDirection: '东风',
+      windLevel: '2级'
+    });
+  });
+
   it('exports a frozen Chinese fixture label while keeping record sources fixed', () => {
     expect(WEATHER_FIXTURE_LABEL).toBe('模型估算测试数据');
     expect(Object.isFrozen(WEATHER_FIXTURE_LABEL)).toBe(true);
