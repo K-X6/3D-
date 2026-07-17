@@ -430,6 +430,87 @@ test('搜索、面包屑和列表焦点正确且 aria-live 节点稳定', async 
   await expect(liveRegion).toHaveCount(1);
 });
 
+test('搜索结果支持 Escape，切换按钮关闭后恢复焦点且不返回全国根节点', async ({ page }) => {
+  await openFixtureApp(page);
+
+  const searchToggle = page.getByRole('button', { name: '搜索地区' });
+  await searchToggle.click();
+  await page.getByRole('searchbox', { name: '搜索省、市或区县' }).fill('天河区');
+  const result = page.locator('[data-search-result="440106"]');
+  await result.focus();
+  await result.press('Escape');
+  await expect(page.getByRole('region', { name: '地区搜索' })).toHaveCount(0);
+  await expect(searchToggle).toBeFocused();
+
+  await searchToggle.click();
+  await searchToggle.click();
+  await expect(page.getByRole('region', { name: '地区搜索' })).toHaveCount(0);
+  await expect(searchToggle).toBeFocused();
+
+  await searchToggle.click();
+  await page.getByRole('searchbox', { name: '搜索省、市或区县' }).fill('全国');
+  await expect(page.locator('[data-search-result="100000"]')).toHaveCount(0);
+  await expect(page.locator('.search-empty')).toHaveText('未找到匹配地区');
+});
+
+test('中文输入法组合输入期间保持原输入框并在组合结束后搜索', async ({ page }) => {
+  await openFixtureApp(page);
+  await page.getByRole('button', { name: '搜索地区' }).click();
+
+  const searchbox = page.getByRole('searchbox', { name: '搜索省、市或区县' });
+  const originalInput = await searchbox.elementHandle();
+  await originalInput.evaluate((input) => {
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    input.value = 'tianhe';
+    input.dispatchEvent(new InputEvent('input', {
+      bubbles: true,
+      data: 'tianhe',
+      inputType: 'insertCompositionText',
+      isComposing: true
+    }));
+  });
+
+  expect(await originalInput.evaluate((input) => input.isConnected)).toBe(true);
+  await expect(searchbox).toBeFocused();
+
+  await originalInput.evaluate((input) => {
+    input.value = '天河区';
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '天河区' }));
+  });
+  await expect(page.locator('[data-search-result="440106"]')).toBeVisible();
+});
+
+test('搜索导航失败后将焦点移到重试按钮', async ({ page }) => {
+  await openFixtureApp(page, (route) => {
+    if (route.request().url().endsWith('/440100.json')) {
+      return route.fulfill({ status: 500, body: 'failed' });
+    }
+    return route.fulfill({ status: 404 });
+  });
+
+  await page.getByRole('button', { name: '搜索地区' }).click();
+  await page.getByRole('searchbox', { name: '搜索省、市或区县' }).fill('天河区');
+  await page.locator('[data-search-result="440106"]').click();
+
+  await expect(page.getByRole('alert')).toContainText('广州市地图加载失败');
+  await expect(page.getByRole('button', { name: '重试当前操作' })).toBeFocused();
+});
+
+test('巡游自动切换后保持巡游按钮焦点并可用空格暂停', async ({ page }) => {
+  test.slow();
+  await openFixtureApp(page);
+
+  const cruiseButton = page.locator('[data-action="cruise"]');
+  await cruiseButton.click();
+  await expect(cruiseButton).toBeFocused();
+  await expect.poll(async () => (await getState(page)).selectedAdcode).toBe('460000');
+  await expect.poll(async () => (await getState(page)).selectedAdcode, { timeout: 4500 }).toBe('110000');
+  await expect(cruiseButton).toBeFocused();
+
+  await cruiseButton.press('Space');
+  await expect.poll(async () => (await getState(page)).cruiseEnabled).toBe(false);
+});
+
 test('隔离 canvas 截图包含地图像素和预期温度色族', async ({ page }) => {
   await openFixtureApp(page);
 
@@ -512,11 +593,81 @@ test('startup 重试再次失败只更新错误而不产生未处理 rejection',
   await page.goto('/');
   await expect(page.getByRole('alert')).toContainText('中国温度地图启动失败');
   await expect(page.locator('#app')).not.toHaveAttribute('data-app-ready', 'true');
+  await expect(page.locator('.data-notes')).toContainText('地图尚未加载');
   await page.getByRole('button', { name: '重试当前操作' }).click();
   await expect.poll(() => requestCount).toBe(2);
   await expect(page.getByRole('alert')).toContainText('中国温度地图启动失败');
+  await expect(page.getByRole('button', { name: '重试当前操作' })).toBeFocused();
   await page.waitForTimeout(100);
   expect(pageErrors).toEqual([]);
+});
+
+test('首次地图加载被搜索导航替换后仍进入就绪状态', async ({ page }) => {
+  await page.addInitScript(() => {
+    const nativeFetch = window.fetch.bind(window);
+    window.__rootMapRequest = { requested: false };
+    window.fetch = (input, init = {}) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (!url.endsWith('/maps/local-only/100000.json')) {
+        return nativeFetch(input, init);
+      }
+
+      window.__rootMapRequest.requested = true;
+      return new Promise(() => {});
+    };
+  });
+  await page.route('**/maps/local-only/*.json', (route) => route.fulfill({ status: 404 }));
+
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => window.__rootMapRequest.requested)).toBe(true);
+  await expect(page.locator('#app')).not.toHaveAttribute('data-app-ready', 'true');
+
+  await page.getByRole('button', { name: '搜索地区' }).click();
+  await page.getByRole('searchbox', { name: '搜索省、市或区县' }).fill('天河区');
+  await page.locator('[data-search-result="440106"]').click();
+
+  await expectCommittedPath(page, GUANGZHOU_PATH);
+  await expect(page.locator('#app')).toHaveAttribute('data-app-ready', 'true');
+  await expect(page.locator('[data-region-select="440106"]')).toBeFocused();
+});
+
+test('子地图加载期间禁用巡游且不会保留旧层级巡游队列', async ({ page }) => {
+  await page.addInitScript(() => {
+    const nativeFetch = window.fetch.bind(window);
+    window.__guangdongMapRequest = { requested: false };
+    window.fetch = (input, init = {}) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (!url.endsWith('/maps/local-only/440000.json')) {
+        return nativeFetch(input, init);
+      }
+
+      window.__guangdongMapRequest.requested = true;
+      const initWithoutSignal = { ...init };
+      delete initWithoutSignal.signal;
+      return new Promise((resolve, reject) => {
+        window.__releaseGuangdongMap = async () => {
+          try {
+            resolve(await nativeFetch(input, initWithoutSignal));
+          } catch (error) {
+            reject(error);
+          }
+        };
+      });
+    };
+  });
+  await openFixtureApp(page);
+
+  await page.locator('[data-region-drill="440000"]').click();
+  await expect.poll(async () => (await getState(page)).pendingPath).toEqual(GUANGDONG_PATH);
+  await expect.poll(() => page.evaluate(() => window.__guangdongMapRequest.requested)).toBe(true);
+
+  const cruiseButton = page.getByRole('button', { name: '自动巡游' });
+  await expect(cruiseButton).toBeDisabled();
+  await expect.poll(async () => (await getState(page)).cruiseEnabled).toBe(false);
+
+  await page.evaluate(() => window.__releaseGuangdongMap());
+  await expectCommittedPath(page, GUANGDONG_PATH);
+  await expect.poll(async () => (await getState(page)).cruiseEnabled).toBe(false);
 });
 
 test('568x320 横屏保持 overlay 分离和连续地图操作区', async ({ page }) => {

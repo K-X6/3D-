@@ -27,8 +27,15 @@ export function renderDashboard({ root, model, onIntent }) {
   const selectedRegion = model.regions.find((region) => region.adcode === model.selectedAdcode);
   const detailRegion = selectedRegion ?? model.summary.hottest ?? null;
   const canGoBack = model.committedPath.length > 1 && !model.loading;
-  const sourceLabel = model.provenance?.mode === 'local-only' ? '本地地图文件' : '合成测试地图';
+  let sourceLabel = '地图尚未加载';
+  if (model.provenance?.mode === 'local-only') sourceLabel = '本地地图文件';
+  if (model.provenance?.mode === 'fixture') sourceLabel = '合成测试地图';
+
   const loadingLabel = model.loading ? '加载中' : model.error ? '更新失败' : '已更新';
+  const cruiseDisabled = model.reducedMotion || model.loading;
+  let cruiseTitle = model.cruiseEnabled ? '暂停巡游' : '开始巡游';
+  if (model.loading) cruiseTitle = '地图加载中，自动巡游暂不可用';
+  if (model.reducedMotion) cruiseTitle = '已启用减少动态效果，自动巡游不可用';
 
   contentRoot.innerHTML = `
     <header class="topbar">
@@ -61,8 +68,9 @@ export function renderDashboard({ root, model, onIntent }) {
           type="button"
           data-action="cruise"
           aria-pressed="${model.cruiseEnabled}"
-          title="${model.reducedMotion ? '已启用减少动态效果，自动巡游不可用' : model.cruiseEnabled ? '暂停巡游' : '开始巡游'}"
-          ${model.reducedMotion ? 'disabled aria-describedby="reduced-motion-note"' : ''}
+          title="${cruiseTitle}"
+          ${cruiseDisabled ? 'disabled' : ''}
+          ${model.reducedMotion ? 'aria-describedby="reduced-motion-note"' : ''}
         >
           <i data-lucide="${model.cruiseEnabled ? 'pause' : 'play'}"></i>
           <span>${model.cruiseEnabled ? '暂停巡游' : '自动巡游'}</span>
@@ -250,9 +258,13 @@ function renderRegionRow(region, selectedAdcode) {
 }
 
 function bindDashboardEvents(root, onIntent) {
-  root.querySelector('[data-action="search-toggle"]')?.addEventListener('click', () => {
+  root.querySelector('[data-action="search-toggle"]')?.addEventListener('click', (event) => {
+    const wasOpen = event.currentTarget.getAttribute('aria-expanded') === 'true';
     onIntent({ type: 'SEARCH_TOGGLE' });
-    queueMicrotask(() => root.querySelector('#region-search')?.focus());
+    queueMicrotask(() => {
+      const selector = wasOpen ? '[data-action="search-toggle"]' : '#region-search';
+      root.querySelector(selector)?.focus();
+    });
   });
 
   root.querySelector('[data-action="back"]')?.addEventListener('click', (event) => {
@@ -292,7 +304,7 @@ function bindDashboardEvents(root, onIntent) {
   });
 
   const searchInput = root.querySelector('#region-search');
-  searchInput?.addEventListener('input', () => {
+  const submitSearchInput = () => {
     const cursor = searchInput.selectionStart;
     onIntent({ type: 'SEARCH_QUERY', query: searchInput.value });
     queueMicrotask(() => {
@@ -300,8 +312,14 @@ function bindDashboardEvents(root, onIntent) {
       nextInput?.focus();
       nextInput?.setSelectionRange(cursor, cursor);
     });
+  };
+  searchInput?.addEventListener('input', (event) => {
+    if (event.isComposing) return;
+    submitSearchInput();
   });
-  searchInput?.addEventListener('keydown', (event) => {
+  searchInput?.addEventListener('compositionend', submitSearchInput);
+
+  root.querySelector('.search-popover')?.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     event.preventDefault();
     onIntent({ type: 'SEARCH_CLOSE' });

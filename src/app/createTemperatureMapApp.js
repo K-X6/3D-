@@ -44,6 +44,13 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
   let searchResults = [];
   let detailsOpen = true;
   let announcement = '正在加载全国地图。';
+  let readySettled = false;
+  let resolveReady;
+  let rejectReady;
+  const ready = new Promise((resolve, reject) => {
+    resolveReady = resolve;
+    rejectReady = reject;
+  });
 
   const renderer = rendererFactory({
     container: sceneHost,
@@ -57,12 +64,16 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
   });
 
   render();
-  const ready = navigate({
+  void navigate({
     targetPath: [ROOT_ADCODE],
     operation: 'startup',
     announcementText: '正在加载全国地图。',
     startup: true,
     rejectOnFailure: true
+  }).catch((error) => {
+    if (readySettled) return;
+    readySettled = true;
+    rejectReady(error);
   });
 
   return Object.freeze({
@@ -179,7 +190,7 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
       case 'SEARCH_QUERY':
         stopCruise();
         searchQuery = intent.query ?? '';
-        searchResults = tree.search(searchQuery);
+        searchResults = tree.search(searchQuery).filter((node) => node.parentAdcode !== null);
         announcement = searchQuery ? `找到 ${searchResults.length} 个地区。` : '请输入搜索内容。';
         render();
         return undefined;
@@ -199,7 +210,13 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
 
       case 'RETRY':
         stopCruise();
-        return failedNavigation ? navigate({ ...failedNavigation, rejectOnFailure: false }) : undefined;
+        return failedNavigation
+          ? navigate({
+              ...failedNavigation,
+              failureFocusTarget: { type: 'retry' },
+              rejectOnFailure: false
+            })
+          : undefined;
 
       case 'DETAILS_TOGGLE':
         detailsOpen = Boolean(intent.open);
@@ -225,6 +242,8 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
       selectedAdcode: target.adcode,
       focusAdcode: target.adcode,
       operation: 'search',
+      focusReturnTarget: { type: 'search' },
+      failureFocusTarget: { type: 'retry' },
       announcementText: `正在定位${target.name}。`
     });
   }
@@ -237,7 +256,8 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
     announcementText,
     startup = false,
     rejectOnFailure = false,
-    focusReturnTarget = null
+    focusReturnTarget = null,
+    failureFocusTarget = null
   }) {
     if (destroyed) return;
     const normalizedPath = targetPath.map(String);
@@ -279,7 +299,7 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
       } else {
         restoreNavigationFocus(focusReturnTarget, 'success');
       }
-      if (startup) root.dataset.appReady = 'true';
+      markAppReady();
     } catch (error) {
       if (destroyed || navigationId !== state.navigationId || error?.name === 'AbortError') return;
       activeNavigation = null;
@@ -301,11 +321,12 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
         announcementText,
         startup,
         focusReturnTarget,
+        failureFocusTarget,
         rejectOnFailure: false
       };
       announcement = message;
       render();
-      restoreNavigationFocus(focusReturnTarget, 'failure');
+      restoreNavigationFocus(failureFocusTarget ?? focusReturnTarget, 'failure');
       if (rejectOnFailure) throw error;
     }
   }
@@ -366,6 +387,12 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
   }
 
   function startCruise() {
+    if (state.pendingPath) {
+      announcement = '地图加载中，暂时无法开始巡游。';
+      render();
+      return;
+    }
+
     if (reducedMotion) {
       announcement = '已启用减少动态效果，自动巡游不可用。';
       render();
@@ -391,9 +418,13 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
 
   function advanceCruise() {
     if (!state.cruiseEnabled || !cruiseQueue.length) return;
+    const restoreCruiseFocus = document.activeElement === dashboardRoot.querySelector('[data-action="cruise"]');
     const adcode = cruiseQueue[cruiseIndex % cruiseQueue.length];
     cruiseIndex += 1;
     selectRegion(adcode, { focus: true });
+    if (restoreCruiseFocus) {
+      queueMicrotask(() => dashboardRoot.querySelector('[data-action="cruise"]')?.focus());
+    }
   }
 
   function stopCruise() {
@@ -407,6 +438,13 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
     if (cruiseTimer === null) return;
     window.clearInterval(cruiseTimer);
     cruiseTimer = null;
+  }
+
+  function markAppReady() {
+    root.dataset.appReady = 'true';
+    if (readySettled) return;
+    readySettled = true;
+    resolveReady();
   }
 
   function focusRegionListEntry(adcode) {
@@ -425,6 +463,10 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
         selector = `[data-breadcrumb-path="${target.targetPath.join(',')}"]`;
       } else if (target.type === 'drill') {
         selector = `[data-region-drill="${target.adcode}"]`;
+      } else if (target.type === 'search') {
+        selector = '[data-action="search-toggle"]';
+      } else if (target.type === 'retry') {
+        selector = '[data-action="retry"]';
       }
       dashboardRoot.querySelector(selector)?.focus();
     });

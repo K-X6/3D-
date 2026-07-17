@@ -16,6 +16,9 @@ const MOBILE_VIEWPORT_MAX = 760;
 const CLICK_TOLERANCE = 8;
 const BACKGROUND_COLOR = '#62717d';
 const SELECTED_OFFSET = 0.22;
+const CAMERA_ELEVATION_FACTOR = 1;
+const CAMERA_DEPTH_FACTOR = 0.33;
+const MIN_TEMPERATURE_EXTRUSION_AREA_RATIO = 0.01;
 
 export function normalizeRendererView(view) {
   const featureAdcodes = new Set(
@@ -117,11 +120,14 @@ export class ThreeMapRenderer {
         const interactive = Boolean(region);
         const height = region?.height ?? 0;
         const shapes = featureToShapes(feature, projection);
-        const meshes = shapes.map((shape) => this.createRegionMesh({
+        const shapeAreas = shapes.map((shape) => Math.abs(THREE.ShapeUtils.area(shape.getPoints())));
+        const largestShapeArea = shapeAreas.reduce((maximum, area) => Math.max(maximum, area), 0);
+        const minimumExtrusionArea = largestShapeArea * MIN_TEMPERATURE_EXTRUSION_AREA_RATIO;
+        const meshes = shapes.map((shape, index) => this.createRegionMesh({
           shape,
           adcode,
           color: region?.color ?? BACKGROUND_COLOR,
-          height,
+          height: shapeAreas[index] >= minimumExtrusionArea ? height : 0,
           interactive
         }));
 
@@ -200,7 +206,11 @@ export class ThreeMapRenderer {
     const size = bounds.getSize(new THREE.Vector3());
     const distance = this.getCameraDistance(size, 1.7);
     const goal = {
-      position: new THREE.Vector3(center.x, center.y + distance * 0.9, center.z + distance * 0.55),
+      position: new THREE.Vector3(
+        center.x,
+        center.y + distance * CAMERA_ELEVATION_FACTOR,
+        center.z + distance * CAMERA_DEPTH_FACTOR
+      ),
       target: center
     };
 
@@ -288,8 +298,9 @@ export class ThreeMapRenderer {
   }
 
   createRegionMesh({ shape, adcode, color, height, interactive }) {
+    const depth = 0.25 + height;
     const geometry = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.25 + height,
+      depth,
       bevelEnabled: false
     });
     const material = new THREE.MeshStandardMaterial({
@@ -305,10 +316,14 @@ export class ThreeMapRenderer {
     mesh.userData.interactive = interactive;
     mesh.userData.targetY = 0;
 
+    const topGeometry = new THREE.ShapeGeometry(shape);
+    const boundaryGeometry = new THREE.EdgesGeometry(topGeometry);
+    topGeometry.dispose();
     const boundary = new THREE.LineSegments(
-      new THREE.EdgesGeometry(geometry),
+      boundaryGeometry,
       new THREE.LineBasicMaterial({ color: '#c8d0d5', transparent: true, opacity: 0.58 })
     );
+    boundary.position.z = depth + 0.002;
     boundary.userData.interactive = false;
     boundary.renderOrder = 2;
     mesh.add(boundary);
@@ -324,7 +339,11 @@ export class ThreeMapRenderer {
     const size = bounds.getSize(new THREE.Vector3());
     const distance = this.getCameraDistance(size, 1.25);
     this.defaultView = {
-      position: new THREE.Vector3(center.x, center.y + distance * 0.9, center.z + distance * 0.55),
+      position: new THREE.Vector3(
+        center.x,
+        center.y + distance * CAMERA_ELEVATION_FACTOR,
+        center.z + distance * CAMERA_DEPTH_FACTOR
+      ),
       target: center
     };
     if (applyView) {
@@ -352,8 +371,15 @@ export class ThreeMapRenderer {
     const height = Math.max(this.container.clientHeight, 1);
     const mobile = window.innerWidth <= MOBILE_VIEWPORT_MAX;
     const pixelRatioCap = mobile ? 1.5 : 2;
+    const shadowsEnabled = !mobile;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
-    this.renderer.shadowMap.enabled = !mobile;
+    this.renderer.shadowMap.enabled = shadowsEnabled;
+    for (const meshes of this.regionMeshes.values()) {
+      for (const mesh of meshes) {
+        mesh.castShadow = shadowsEnabled;
+        mesh.receiveShadow = shadowsEnabled;
+      }
+    }
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.fitCameraToMap({ applyView: false });

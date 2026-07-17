@@ -82,7 +82,16 @@ describe('map repository', () => {
   it.each([
     ['has no features', featureCollection([])],
     ['uses an unsupported geometry type', featureCollection([{ ...polygonFeature('440000', 'Guangdong'), geometry: { type: 'Point', coordinates: [113.2, 23.1] } }])],
-    ['is missing a feature adcode', featureCollection([{ ...polygonFeature('440000', 'Guangdong'), properties: { name: 'Guangdong' } }])]
+    ['is missing a feature adcode', featureCollection([{ ...polygonFeature('440000', 'Guangdong'), properties: { name: 'Guangdong' } }])],
+    ['contains a position without latitude', featureCollection([polygonFeatureWithCoordinates([
+      [[113], [114, 23], [114, 24], [113, 24], [113]]
+    ])])],
+    ['contains a non-finite position', featureCollection([polygonFeatureWithCoordinates([
+      [[113, null], [114, 23], [114, 24], [113, 24], [113, null]]
+    ])])],
+    ['contains an unclosed polygon ring', featureCollection([polygonFeatureWithCoordinates([
+      [[113, 23], [114, 23], [114, 24], [113, 24]]
+    ])])]
   ])('throws MapValidationError when the GeoJSON %s', async (_description, geoJson) => {
     const repository = createMapRepository({
       fetchImpl: async () => response(200, geoJson),
@@ -132,5 +141,12 @@ function polygonFeature(adcode, name) {
       type: 'Polygon',
       coordinates: [[[113, 23], [114, 23], [114, 24], [113, 24], [113, 23]]]
     }
+  };
+}
+
+function polygonFeatureWithCoordinates(coordinates) {
+  return {
+    ...polygonFeature('440000', 'Guangdong'),
+    geometry: { type: 'Polygon', coordinates }
   };
 }

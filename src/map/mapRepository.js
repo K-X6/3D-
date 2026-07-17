@@ -74,6 +74,40 @@ function validateGeoJson(geoJson) {
     if (!feature.properties?.adcode) {
       throw new MapValidationError('Map features must include properties.adcode');
     }
+    validateGeometryCoordinates(feature.geometry);
+  }
+}
+
+function validateGeometryCoordinates(geometry) {
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  if (!Array.isArray(polygons) || polygons.length === 0) {
+    throw new MapValidationError('Map geometry must contain polygons');
+  }
+
+  for (const polygon of polygons) {
+    if (!Array.isArray(polygon) || polygon.length === 0) {
+      throw new MapValidationError('Map polygons must contain linear rings');
+    }
+    for (const ring of polygon) validateLinearRing(ring);
+  }
+}
+
+function validateLinearRing(ring) {
+  if (!Array.isArray(ring) || ring.length < 4) {
+    throw new MapValidationError('Map linear rings must contain at least four positions');
+  }
+
+  for (const position of ring) {
+    if (!Array.isArray(position) || position.length < 2
+      || !Number.isFinite(position[0]) || !Number.isFinite(position[1])) {
+      throw new MapValidationError('Map positions must contain finite longitude and latitude values');
+    }
+  }
+
+  const first = ring[0];
+  const last = ring.at(-1);
+  if (first[0] !== last[0] || first[1] !== last[1]) {
+    throw new MapValidationError('Map linear rings must be closed');
   }
 }
 
