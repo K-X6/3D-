@@ -1,0 +1,432 @@
+import { renderDashboard } from '../ui/mapDashboard.js';
+import { createInitialMapState, reduceMapState } from '../state/mapState.js';
+import {
+  aggregateTemperature,
+  getRelativeTemperatureHeight,
+  getTemperatureColor,
+  summarizeVisibleRegions
+} from '../weather/temperatureMetrics.js';
+
+const ROOT_ADCODE = '100000';
+const CRUISE_INTERVAL_MS = 3000;
+const AGGREGATE_REGION_TYPES = new Set([
+  'province',
+  'autonomous-region',
+  'municipality',
+  'special-region',
+  'special-administrative-region'
+]);
+
+export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapRepository, rendererFactory }) {
+  if (!root) throw new Error('Temperature map root is required');
+
+  delete root.dataset.appReady;
+  root.innerHTML = `
+    <main class="app-shell">
+      <section class="scene-host" aria-label="行政区温度地图"></section>
+      <section class="dashboard-layer" aria-label="温度地图仪表盘"></section>
+    </main>
+  `;
+
+  const sceneHost = root.querySelector('.scene-host');
+  const dashboardRoot = root.querySelector('.dashboard-layer');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let state = createInitialMapState();
+  let currentScope = null;
+  let activeNavigation = null;
+  let failedNavigation = null;
+  let cruiseTimer = null;
+  let cruiseQueue = [];
+  let cruiseIndex = 0;
+  let destroyed = false;
+  let searchOpen = false;
+  let searchQuery = '';
+  let searchResults = [];
+  let announcement = '正在加载全国地图。';
+
+  const renderer = rendererFactory({
+    container: sceneHost,
+    reducedMotion,
+    onSelect: (adcode) => handleIntent({ type: 'SELECT', adcode }),
+    onCameraInteraction: () => {
+      stopCruise();
+      announcement = '已暂停巡游，正在手动查看地图。';
+      render();
+    }
+  });
+
+  render();
+  const ready = navigate({
+    targetPath: [ROOT_ADCODE],
+    operation: 'startup',
+    announcementText: '正在加载全国地图。',
+    startup: true
+  });
+
+  return Object.freeze({
+    ready,
+    destroy,
+    getDebugState
+  });
+
+  function dispatch(action) {
+    state = reduceMapState(state, action);
+  }
+
+  function render() {
+    if (destroyed) return;
+    const regions = currentScope?.regions ?? [];
+    const summary = currentScope?.summary ?? summarizeVisibleRegions([]);
+    const totalSamples = regions.reduce((total, region) => total + region.totalCount, 0);
+    const validSamples = regions.reduce((total, region) => total + region.validCount, 0);
+    const pendingAdcode = state.pendingPath?.at(-1);
+
+    renderDashboard({
+      root: dashboardRoot,
+      model: {
+        regions,
+        summary,
+        selectedAdcode: state.selectedAdcode,
+        committedPath: state.committedPath,
+        pathNodes: state.committedPath.map((adcode) => tree.getNode(adcode)).filter(Boolean),
+        pendingScopeName: tree.getNode(pendingAdcode)?.name ?? '',
+        loading: Boolean(state.pendingPath),
+        error: state.error,
+        provenance: currentScope?.provenance ?? null,
+        coveragePercent: totalSamples ? Math.round((validSamples / totalSamples) * 100) : 0,
+        cruiseEnabled: state.cruiseEnabled,
+        reducedMotion,
+        searchOpen,
+        searchQuery,
+        searchResults,
+        announcement
+      },
+      onIntent: handleIntent
+    });
+  }
+
+  function handleIntent(intent) {
+    if (destroyed) return undefined;
+
+    switch (intent.type) {
+      case 'SELECT':
+        stopCruise();
+        return selectRegion(intent.adcode, { announce: true });
+
+      case 'DRILL_DOWN': {
+        stopCruise();
+        if (!tree.canDrillDown(intent.adcode)) return undefined;
+        const targetPath = tree.getPath(intent.adcode).map((node) => node.adcode);
+        return navigate({
+          targetPath,
+          operation: 'drill-down',
+          announcementText: `正在进入${tree.getNode(intent.adcode)?.name ?? '目标地区'}。`
+        });
+      }
+
+      case 'BACK': {
+        stopCruise();
+        if (state.committedPath.length <= 1) return undefined;
+        const targetPath = state.committedPath.slice(0, -1);
+        return navigate({
+          targetPath,
+          operation: 'back',
+          announcementText: `正在返回${tree.getNode(targetPath.at(-1))?.name ?? '上级地区'}。`
+        });
+      }
+
+      case 'BREADCRUMB':
+        stopCruise();
+        return navigate({
+          targetPath: intent.targetPath,
+          operation: 'breadcrumb',
+          announcementText: `正在返回${tree.getNode(intent.targetPath.at(-1))?.name ?? '所选层级'}。`
+        });
+
+      case 'RESET_VIEW':
+        stopCruise();
+        renderer.resetView();
+        announcement = '地图视角已重置。';
+        render();
+        return undefined;
+
+      case 'SEARCH_TOGGLE':
+        stopCruise();
+        searchOpen = !searchOpen;
+        if (!searchOpen) {
+          searchQuery = '';
+          searchResults = [];
+        }
+        announcement = searchOpen ? '地区搜索已打开。' : '地区搜索已关闭。';
+        render();
+        return undefined;
+
+      case 'SEARCH_CLOSE':
+        stopCruise();
+        searchOpen = false;
+        searchQuery = '';
+        searchResults = [];
+        announcement = '地区搜索已关闭。';
+        render();
+        return undefined;
+
+      case 'SEARCH_QUERY':
+        stopCruise();
+        searchQuery = intent.query ?? '';
+        searchResults = tree.search(searchQuery);
+        announcement = searchQuery ? `找到 ${searchResults.length} 个地区。` : '请输入搜索内容。';
+        render();
+        return undefined;
+
+      case 'SEARCH_SELECT':
+        stopCruise();
+        return navigateToSearchResult(intent.adcode);
+
+      case 'TOGGLE_CRUISE':
+        if (state.cruiseEnabled) {
+          stopCruise();
+          announcement = '自动巡游已暂停。';
+          render();
+          return undefined;
+        }
+        return startCruise();
+
+      case 'RETRY':
+        stopCruise();
+        return failedNavigation ? navigate({ ...failedNavigation }) : undefined;
+
+      default:
+        return undefined;
+    }
+  }
+
+  function navigateToSearchResult(adcode) {
+    const target = tree.getNode(adcode);
+    if (!target) return undefined;
+    const fullPath = tree.getPath(adcode).map((node) => node.adcode);
+    const targetPath = target.parentAdcode === null ? [ROOT_ADCODE] : fullPath.slice(0, -1);
+    searchOpen = false;
+    searchQuery = '';
+    searchResults = [];
+
+    return navigate({
+      targetPath,
+      selectedAdcode: target.adcode,
+      focusAdcode: target.adcode,
+      operation: 'search',
+      announcementText: `正在定位${target.name}。`
+    });
+  }
+
+  async function navigate({
+    targetPath,
+    selectedAdcode = null,
+    focusAdcode = null,
+    operation,
+    announcementText,
+    startup = false
+  }) {
+    if (destroyed) return;
+    const normalizedPath = targetPath.map(String);
+    const targetAdcode = normalizedPath.at(-1);
+
+    activeNavigation?.controller.abort();
+    const controller = new AbortController();
+    dispatch({ type: 'NAVIGATE_START', targetPath: normalizedPath, focusReturnTarget: null });
+    const navigationId = state.navigationId;
+    activeNavigation = { controller, navigationId };
+    failedNavigation = null;
+    announcement = announcementText;
+    render();
+
+    try {
+      const loadedMap = await mapRepository.loadScope(targetAdcode, { signal: controller.signal });
+      if (destroyed || navigationId !== state.navigationId) return;
+
+      const scope = buildScope(targetAdcode, loadedMap);
+      renderer.setScope({ geoJson: scope.geoJson, regions: scope.regions });
+      dispatch({
+        type: 'NAVIGATE_COMMIT',
+        navigationId,
+        path: normalizedPath,
+        selectedAdcode,
+        cameraPose: null
+      });
+      currentScope = scope;
+      activeNavigation = null;
+      renderer.setSelection(selectedAdcode);
+      if (focusAdcode) renderer.focusRegion(focusAdcode);
+      announcement = selectedAdcode
+        ? `已定位${tree.getNode(selectedAdcode)?.name ?? '目标地区'}。`
+        : `${tree.getNode(targetAdcode)?.name ?? '目标地区'}地图加载完成。`;
+      render();
+      if (selectedAdcode) focusRegionListEntry(selectedAdcode);
+      if (startup) root.dataset.appReady = 'true';
+    } catch (error) {
+      if (destroyed || navigationId !== state.navigationId || error?.name === 'AbortError') return;
+      activeNavigation = null;
+      const message = startup
+        ? '中国温度地图启动失败，请重试当前操作。'
+        : `${tree.getNode(targetAdcode)?.name ?? '目标地区'}地图加载失败，请重试当前操作。`;
+      dispatch({
+        type: 'NAVIGATE_FAIL',
+        navigationId,
+        operation,
+        targetAdcode,
+        message
+      });
+      failedNavigation = {
+        targetPath: normalizedPath,
+        selectedAdcode,
+        focusAdcode,
+        operation,
+        announcementText,
+        startup
+      };
+      announcement = message;
+      render();
+      if (startup) throw error;
+    }
+  }
+
+  function buildScope(scopeAdcode, loadedMap) {
+    const nodes = tree.getChildren(scopeAdcode);
+    const aggregates = nodes.map(buildRegionAggregate);
+    const summary = summarizeVisibleRegions(aggregates);
+    const rankedTemperatures = summary.ranked.map((region) => region.temperature);
+    const minimum = rankedTemperatures.length ? Math.min(...rankedTemperatures) : null;
+    const maximum = rankedTemperatures.length ? Math.max(...rankedTemperatures) : null;
+    const regions = aggregates.map((region) => {
+      const displayTemperature = region.status === 'available' ? region.temperature : null;
+      return Object.freeze({
+        ...region,
+        color: getTemperatureColor(displayTemperature),
+        height: getRelativeTemperatureHeight(displayTemperature, minimum, maximum),
+        selected: region.adcode === state.selectedAdcode
+      });
+    });
+
+    return Object.freeze({
+      adcode: String(scopeAdcode),
+      geoJson: loadedMap.geoJson,
+      provenance: Object.freeze({ ...loadedMap.provenance }),
+      regions: Object.freeze(regions),
+      summary: summarizeVisibleRegions(regions)
+    });
+  }
+
+  function buildRegionAggregate(node) {
+    const aggregateFromChildren = !node.isLeaf && AGGREGATE_REGION_TYPES.has(node.type);
+    const sampleNodes = aggregateFromChildren ? tree.getChildren(node.adcode) : [node];
+    const records = sampleNodes
+      .map((sampleNode) => weatherByAdcode[sampleNode.adcode])
+      .filter(Boolean);
+    const aggregate = aggregateTemperature(records, sampleNodes.length);
+
+    return Object.freeze({
+      ...node,
+      ...aggregate,
+      canDrillDown: tree.canDrillDown(node.adcode),
+      pathLabel: tree.getPath(node.adcode).map((pathNode) => pathNode.name).join(' / '),
+      calculationNote: aggregateFromChildren
+        ? `使用 ${sampleNodes.length} 个直接下属行政单位记录等权计算。`
+        : '使用该行政单位自身的固定样例记录。'
+    });
+  }
+
+  function selectRegion(adcode, { announce = false, focus = false } = {}) {
+    const region = currentScope?.regions.find((item) => item.adcode === String(adcode));
+    if (!region) return;
+    dispatch({ type: 'SELECT_REGION', selectedAdcode: region.adcode });
+    renderer.setSelection(region.adcode);
+    if (focus) renderer.focusRegion(region.adcode);
+    if (announce) announcement = `已选择${region.name}。`;
+    render();
+  }
+
+  function startCruise() {
+    if (reducedMotion) {
+      announcement = '已启用减少动态效果，自动巡游不可用。';
+      render();
+      return;
+    }
+
+    const hottest = currentScope?.summary.hottest?.adcode;
+    const coldest = currentScope?.summary.coldest?.adcode;
+    cruiseQueue = [...new Set([hottest, coldest].filter(Boolean))];
+    if (!cruiseQueue.length) {
+      announcement = '当前层级没有可巡游的有效温度地区。';
+      render();
+      return;
+    }
+
+    clearCruiseTimer();
+    cruiseIndex = 0;
+    dispatch({ type: 'SET_CRUISE', enabled: true });
+    announcement = '自动巡游已开始。';
+    advanceCruise();
+    cruiseTimer = window.setInterval(advanceCruise, CRUISE_INTERVAL_MS);
+  }
+
+  function advanceCruise() {
+    if (!state.cruiseEnabled || !cruiseQueue.length) return;
+    const adcode = cruiseQueue[cruiseIndex % cruiseQueue.length];
+    cruiseIndex += 1;
+    selectRegion(adcode, { focus: true });
+  }
+
+  function stopCruise() {
+    clearCruiseTimer();
+    cruiseQueue = [];
+    cruiseIndex = 0;
+    dispatch({ type: 'SET_CRUISE', enabled: false });
+  }
+
+  function clearCruiseTimer() {
+    if (cruiseTimer === null) return;
+    window.clearInterval(cruiseTimer);
+    cruiseTimer = null;
+  }
+
+  function focusRegionListEntry(adcode) {
+    queueMicrotask(() => dashboardRoot.querySelector(`[data-region-select="${adcode}"]`)?.focus());
+  }
+
+  function getDebugState() {
+    const debugState = {
+      ...state,
+      reducedMotion,
+      currentScope: currentScope ? {
+        adcode: currentScope.adcode,
+        provenance: currentScope.provenance,
+        regions: currentScope.regions,
+        summary: currentScope.summary
+      } : null,
+      renderer: renderer.getDiagnostics()
+    };
+    return deepFreeze(cloneValue(debugState));
+  }
+
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    activeNavigation?.controller.abort();
+    activeNavigation = null;
+    clearCruiseTimer();
+    renderer.dispose();
+  }
+}
+
+function cloneValue(value) {
+  if (Array.isArray(value)) return value.map(cloneValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, cloneValue(entry)]));
+  }
+  return value;
+}
+
+function deepFreeze(value) {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  Object.values(value).forEach(deepFreeze);
+  return Object.freeze(value);
+}
