@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mapFixtures } from '../../src/data/fixtures/mapFixtures.js';
+import { TEMPERATURE_BANDS } from '../../src/weather/temperatureMetrics.js';
 
 const ROOT_PATH = ['100000'];
 const GUANGDONG_PATH = ['100000', '440000'];
@@ -49,6 +50,125 @@ async function findCanvasInteractionPoint(page) {
     }
     return null;
   });
+}
+
+async function analyzeCanvasScreenshot(page, screenshot) {
+  const expectedWarmColors = TEMPERATURE_BANDS.slice(-3).map(({ color }) => [
+    Number.parseInt(color.slice(1, 3), 16),
+    Number.parseInt(color.slice(3, 5), 16),
+    Number.parseInt(color.slice(5, 7), 16)
+  ]);
+  const dataUrl = `data:image/png;base64,${screenshot.toString('base64')}`;
+
+  return page.evaluate(async ({ url, expectedColors }) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = image.naturalWidth;
+    sampleCanvas.height = image.naturalHeight;
+    const context = sampleCanvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height).data;
+    const background = [pixels[0], pixels[1], pixels[2]];
+    const uniqueColors = new Set();
+    let nonBackgroundPixels = 0;
+    let temperatureFamilyPixels = 0;
+
+    const distance = (left, right) => Math.hypot(
+      left[0] - right[0],
+      left[1] - right[1],
+      left[2] - right[2]
+    );
+
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index + 3] === 0) continue;
+      const color = [pixels[index], pixels[index + 1], pixels[index + 2]];
+      uniqueColors.add(color.join(','));
+      if (distance(color, background) >= 40) nonBackgroundPixels += 1;
+      if (expectedColors.some((expected) => distance(color, expected) <= 85)) {
+        temperatureFamilyPixels += 1;
+      }
+    }
+
+    return {
+      background,
+      totalPixels: sampleCanvas.width * sampleCanvas.height,
+      uniqueRgbCount: uniqueColors.size,
+      nonBackgroundPixels,
+      temperatureFamilyPixels
+    };
+  }, { url: dataUrl, expectedColors: expectedWarmColors });
+}
+
+async function captureIsolatedCanvasMetrics(page) {
+  await page.locator('.dashboard-layer').evaluate((layer) => {
+    layer.style.visibility = 'hidden';
+  });
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  return analyzeCanvasScreenshot(page, await page.locator('canvas').screenshot());
+}
+
+async function expectVisibleControlsAtLeast44(page, stateLabel) {
+  const undersizedControls = await page.locator('button, input, summary').evaluateAll((controls) => {
+    const viewport = {
+      left: 0,
+      top: 0,
+      right: window.innerWidth,
+      bottom: window.innerHeight
+    };
+
+    const intersect = (clip, rect, clipX, clipY) => ({
+      left: clipX ? Math.max(clip.left, rect.left) : clip.left,
+      top: clipY ? Math.max(clip.top, rect.top) : clip.top,
+      right: clipX ? Math.min(clip.right, rect.right) : clip.right,
+      bottom: clipY ? Math.min(clip.bottom, rect.bottom) : clip.bottom
+    });
+
+    return controls.flatMap((control) => {
+      const rect = control.getBoundingClientRect();
+      let clip = { ...viewport };
+      let current = control;
+
+      while (current instanceof HTMLElement) {
+        const style = getComputedStyle(current);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') {
+          return [];
+        }
+
+        if (current !== control) {
+          const ancestorRect = current.getBoundingClientRect();
+          const clipX = style.overflowX !== 'visible';
+          const clipY = style.overflowY !== 'visible';
+          clip = intersect(clip, ancestorRect, clipX, clipY);
+        }
+        current = current.parentElement;
+      }
+
+      const visibleRect = intersect(clip, rect, true, true);
+      const visibleWidth = Math.max(0, visibleRect.right - visibleRect.left);
+      const visibleHeight = Math.max(0, visibleRect.bottom - visibleRect.top);
+      if (visibleWidth === 0 || visibleHeight === 0) return [];
+      const isClipped = visibleWidth < rect.width - 0.5 || visibleHeight < rect.height - 0.5;
+      if (isClipped) return [];
+      if (visibleWidth >= 44 && visibleHeight >= 44) return [];
+
+      return [{
+        label: control.getAttribute('aria-label')
+          || control.getAttribute('placeholder')
+          || control.textContent.trim()
+          || control.tagName.toLowerCase(),
+        width: Math.round(rect.width * 10) / 10,
+        height: Math.round(rect.height * 10) / 10,
+        visibleWidth: Math.round(visibleWidth * 10) / 10,
+        visibleHeight: Math.round(visibleHeight * 10) / 10
+      }];
+    });
+  });
+
+  expect(undersizedControls, `${stateLabel} 存在小于 44px 的可见控件`).toEqual([]);
 }
 
 test('clean checkout 使用合成地图并显示中国温度地图外壳', async ({ page }) => {
@@ -186,27 +306,49 @@ test('巡游切换最热最冷，选择、搜索、返回和相机交互均暂�
 });
 
 test('延迟广东响应不能覆盖随后提交的北京导航', async ({ page }) => {
-  let releaseGuangdong;
-  await page.route('**/maps/local-only/*.json', (route) => route.fulfill({ status: 404 }));
-  await page.route('**/maps/local-only/440000.json', (route) => new Promise((resolve) => {
-    releaseGuangdong = async () => {
-      await route.fulfill({ status: 404 }).catch(() => {});
-      resolve();
+  await page.addInitScript(() => {
+    const nativeFetch = window.fetch.bind(window);
+    window.__lateGuangdongFetch = { requested: false, resolved: false };
+    window.fetch = (input, init = {}) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (!url.endsWith('/maps/local-only/440000.json')) {
+        return nativeFetch(input, init);
+      }
+
+      window.__lateGuangdongFetch.requested = true;
+      const initWithoutSignal = { ...init };
+      delete initWithoutSignal.signal;
+      return new Promise((resolve, reject) => {
+        window.__releaseGuangdongFetch = async () => {
+          try {
+            const response = await nativeFetch(input, initWithoutSignal);
+            window.__lateGuangdongFetch.resolved = true;
+            resolve(response);
+          } catch (error) {
+            reject(error);
+          }
+        };
+      });
     };
-  }));
+  });
+  await page.route('**/maps/local-only/*.json', (route) => route.fulfill({ status: 404 }));
   await page.goto('/');
   await expect(page.locator('#app')).toHaveAttribute('data-app-ready', 'true');
 
   await page.locator('[data-region-drill="440000"]').click();
   await expect.poll(async () => (await getState(page)).pendingPath).toEqual(GUANGDONG_PATH);
+  await expect.poll(() => page.evaluate(() => window.__lateGuangdongFetch.requested)).toBe(true);
   await page.locator('[data-region-drill="110000"]').click();
-  await expectCommittedPath(page, BEIJING_PATH);
-
-  await releaseGuangdong();
-  await page.waitForTimeout(100);
   await expectCommittedPath(page, BEIJING_PATH);
   await expect.poll(async () => (await getState(page)).currentScope.adcode).toBe('110000');
   await expect(regionRow(page, '110101')).toContainText('东城区');
+
+  await page.evaluate(() => window.__releaseGuangdongFetch());
+  await expect.poll(() => page.evaluate(() => window.__lateGuangdongFetch.resolved)).toBe(true);
+  await expectCommittedPath(page, BEIJING_PATH);
+  await expect.poll(async () => (await getState(page)).currentScope.adcode).toBe('110000');
+  await expect(regionRow(page, '110101')).toContainText('东城区');
+  await expect(regionRow(page, '440100')).toHaveCount(0);
 });
 
 test('本地父地图进入缺失子地图后切换为合成地图来源', async ({ page }) => {
@@ -257,6 +399,14 @@ test('搜索、面包屑和列表焦点正确且 aria-live 节点稳定', async 
   await expect(searchbox).toBeFocused();
   await searchbox.fill('天河区');
   await expect(liveRegion).toHaveText('找到 1 个地区。');
+  await searchbox.press('Escape');
+  await expect(searchbox).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '地区搜索' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '搜索地区' })).toBeFocused();
+  await expect(liveRegion).toHaveText('地区搜索已关闭。');
+
+  await page.getByRole('button', { name: '搜索地区' }).click();
+  await page.getByRole('searchbox', { name: '搜索省、市或区县' }).fill('天河区');
   await page.locator('[data-search-result="440106"]').click();
   await expectCommittedPath(page, GUANGZHOU_PATH);
   await expect(page.locator('[data-region-select="440106"]')).toBeFocused();
@@ -280,54 +430,36 @@ test('搜索、面包屑和列表焦点正确且 aria-live 节点稳定', async 
   await expect(liveRegion).toHaveCount(1);
 });
 
-test('canvas 截图包含超过 16 种 RGB 颜色', async ({ page }) => {
+test('隔离 canvas 截图包含地图像素和预期温度色族', async ({ page }) => {
   await openFixtureApp(page);
 
-  const screenshot = await page.locator('canvas').screenshot();
-  const dataUrl = `data:image/png;base64,${screenshot.toString('base64')}`;
-  const uniqueRgbCount = await page.evaluate(async (url) => {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const sampleCanvas = document.createElement('canvas');
-    sampleCanvas.width = image.naturalWidth;
-    sampleCanvas.height = image.naturalHeight;
-    const context = sampleCanvas.getContext('2d');
-    context.drawImage(image, 0, 0);
-    const pixels = context.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height).data;
-    const colors = new Set();
-    for (let index = 0; index < pixels.length; index += 4 * 16) {
-      if (pixels[index + 3] === 0) continue;
-      colors.add(`${pixels[index]},${pixels[index + 1]},${pixels[index + 2]}`);
-      if (colors.size > 16) break;
-    }
-    return colors.size;
-  }, dataUrl);
+  const metrics = await captureIsolatedCanvasMetrics(page);
+  const minimumMapPixels = Math.max(500, Math.floor(metrics.totalPixels * 0.001));
+  const minimumTemperaturePixels = Math.max(100, Math.floor(metrics.totalPixels * 0.0002));
 
-  expect(uniqueRgbCount).toBeGreaterThan(16);
+  expect(metrics.uniqueRgbCount, JSON.stringify(metrics)).toBeGreaterThan(16);
+  expect(metrics.nonBackgroundPixels, JSON.stringify(metrics)).toBeGreaterThan(minimumMapPixels);
+  expect(metrics.temperatureFamilyPixels, JSON.stringify(metrics)).toBeGreaterThan(minimumTemperaturePixels);
 });
 
 test('所有可见普通控件的点击区域至少为 44px', async ({ page }) => {
   await openFixtureApp(page);
+  await expectVisibleControlsAtLeast44(page, '首屏');
+
   await page.getByRole('button', { name: '搜索地区' }).click();
+  await page.getByRole('searchbox', { name: '搜索省、市或区县' }).fill('天河区');
+  await expect(page.locator('[data-search-result="440106"]')).toBeVisible();
+  await expectVisibleControlsAtLeast44(page, '搜索结果');
 
-  const undersizedControls = await page.locator('button, input, summary').evaluateAll((controls) => controls
-    .filter((control) => {
-      const style = getComputedStyle(control);
-      const rect = control.getBoundingClientRect();
-      return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
-    })
-    .map((control) => {
-      const rect = control.getBoundingClientRect();
-      return {
-        label: control.getAttribute('aria-label') || control.textContent.trim(),
-        width: rect.width,
-        height: rect.height
-      };
-    })
-    .filter(({ width, height }) => width < 44 || height < 44));
+  await page.locator('[data-search-result="440106"]').click();
+  await expectCommittedPath(page, GUANGZHOU_PATH);
+  await expectVisibleControlsAtLeast44(page, '广州区县层级');
 
-  expect(undersizedControls).toEqual([]);
+  await page.unroute('**/maps/local-only/*.json');
+  await page.route('**/maps/local-only/*.json', (route) => route.fulfill({ status: 500, body: 'failed' }));
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('中国温度地图启动失败');
+  await expectVisibleControlsAtLeast44(page, '启动错误');
 });
 
 test('375、768 和 1440 视口均无横向溢出', async ({ page }) => {
