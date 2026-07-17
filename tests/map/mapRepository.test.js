@@ -165,18 +165,30 @@ describe('map repository', () => {
     await expect(repository.loadScope('100000')).rejects.toThrow(/missing child.*110000/i);
   });
 
-  it('rejects duplicate and unexpected feature adcodes', async () => {
+  it('rejects duplicate feature adcodes', async () => {
     const manifest = createMapManifest([scopeEntry(['440000'])]);
     const repository = createMapRepository({
       manifest,
       fetchImpl: async () => response(200, featureCollection([
         polygonFeature('440000', 'Guangdong'),
-        polygonFeature('440000', 'Duplicate'),
+        polygonFeature('440000', 'Duplicate')
+      ]))
+    });
+
+    await expect(repository.loadScope('100000')).rejects.toThrow(/duplicate/i);
+  });
+
+  it('rejects unexpected feature adcodes for exact coverage', async () => {
+    const manifest = createMapManifest([scopeEntry(['440000'])]);
+    const repository = createMapRepository({
+      manifest,
+      fetchImpl: async () => response(200, featureCollection([
+        polygonFeature('440000', 'Guangdong'),
         polygonFeature('110000', 'Unexpected')
       ]))
     });
 
-    await expect(repository.loadScope('100000')).rejects.toThrow(/duplicate|unexpected/i);
+    await expect(repository.loadScope('100000')).rejects.toThrow(/unexpected child.*110000/i);
   });
 });
 

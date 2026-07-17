@@ -32,9 +32,22 @@ describe('map manifest', () => {
     [[rootEntry, rootEntry], /duplicate scope/i],
     [[{ ...rootEntry, expectedChildAdcodes: ['110000', '110000'] }], /duplicate child/i],
     [[{ ...rootEntry, publishable: true, coverage: 'subset' }], /exact coverage/i],
-    [[{ ...rootEntry, publishable: true, coverage: 'exact', license: '' }], /license/i],
-    [[{ ...rootEntry, publishable: true, coverage: 'exact', checksum: '' }], /checksum/i]
+    [[{ ...rootEntry, parentAdcode: {} }], /parentAdcode/i],
+    [[{ ...rootEntry, expectedChildAdcodes: '110000' }], /expectedChildAdcodes/i],
+    [[{ ...rootEntry, publishable: 'false' }], /publishable/i]
   ])('rejects invalid entries', (entries, message) => {
     expect(() => createMapManifest(entries)).toThrow(message);
   });
+
+  it.each(['source', 'version', 'crs', 'license', 'checksum'])(
+    'rejects a publishable entry with blank %s',
+    (field) => {
+      expect(() => createMapManifest([{
+        ...rootEntry,
+        coverage: 'exact',
+        publishable: true,
+        [field]: '  '
+      }])).toThrow(new RegExp(field, 'i'));
+    }
+  );
 });
