@@ -50,6 +50,7 @@ export class ThreeMapRenderer {
     this.regionMeshes = new Map();
     this.cameraGoal = null;
     this.defaultView = null;
+    this.activePointerIds = new Set();
     this.pointerDown = null;
     this.animationId = null;
     this.selectionAnimating = false;
@@ -84,6 +85,7 @@ export class ThreeMapRenderer {
     this.handlePointerDown = this.handlePointerDown.bind(this);
     this.handlePointerUp = this.handlePointerUp.bind(this);
     this.handlePointerCancel = this.handlePointerCancel.bind(this);
+    this.handleLostPointerCapture = this.handleLostPointerCapture.bind(this);
     this.handleControlStart = this.handleControlStart.bind(this);
     this.handleControlChange = this.handleControlChange.bind(this);
 
@@ -91,6 +93,7 @@ export class ThreeMapRenderer {
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.addEventListener('pointercancel', this.handlePointerCancel);
+    this.renderer.domElement.addEventListener('lostpointercapture', this.handleLostPointerCapture);
     this.controls.addEventListener('start', this.handleControlStart);
     this.controls.addEventListener('change', this.handleControlChange);
 
@@ -124,7 +127,12 @@ export class ThreeMapRenderer {
         }));
 
         for (const mesh of meshes) nextGroup.add(mesh);
-        this.regionMeshes.set(adcode, meshes);
+        const existingMeshes = this.regionMeshes.get(adcode);
+        if (existingMeshes) {
+          existingMeshes.push(...meshes);
+        } else {
+          this.regionMeshes.set(adcode, meshes);
+        }
       }
     } catch (error) {
       disposeObjectResources(nextGroup);
@@ -242,12 +250,15 @@ export class ThreeMapRenderer {
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.removeEventListener('pointercancel', this.handlePointerCancel);
+    this.renderer.domElement.removeEventListener('lostpointercapture', this.handleLostPointerCapture);
     this.controls.removeEventListener('start', this.handleControlStart);
     this.controls.removeEventListener('change', this.handleControlChange);
     this.controls.dispose();
     disposeObjectResources(this.scene);
     this.scene.clear();
     this.regionMeshes.clear();
+    this.activePointerIds.clear();
+    this.pointerDown = null;
     this.renderer.dispose();
     this.container.replaceChildren();
   }
@@ -299,7 +310,7 @@ export class ThreeMapRenderer {
     this.selectionAnimating = false;
   }
 
-  fitCameraToMap() {
+  fitCameraToMap({ applyView = true } = {}) {
     this.scene.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(this.mapGroup);
     if (bounds.isEmpty()) return;
@@ -311,8 +322,10 @@ export class ThreeMapRenderer {
       position: new THREE.Vector3(center.x, center.y + distance * 0.9, center.z + distance * 0.55),
       target: center
     };
-    this.cameraGoal = null;
-    this.applyCameraView(this.defaultView);
+    if (applyView) {
+      this.cameraGoal = null;
+      this.applyCameraView(this.defaultView);
+    }
   }
 
   getCameraDistance(size, padding) {
@@ -338,6 +351,7 @@ export class ThreeMapRenderer {
     this.renderer.shadowMap.enabled = !mobile;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.fitCameraToMap({ applyView: false });
     this.renderer.setSize(width, height, false);
     this.requestRender();
   }
@@ -347,11 +361,18 @@ export class ThreeMapRenderer {
   }
 
   handlePointerDown(event) {
+    this.activePointerIds.add(event.pointerId);
+    if (this.activePointerIds.size > 1 || !event.isPrimary || event.button !== 0) {
+      this.pointerDown = null;
+      return;
+    }
+
     this.pointerDown = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
     event.currentTarget?.setPointerCapture?.(event.pointerId);
   }
 
   handlePointerUp(event) {
+    this.activePointerIds.delete(event.pointerId);
     if (!this.pointerDown || event.pointerId !== this.pointerDown.pointerId) return;
 
     const distance = Math.hypot(
@@ -360,7 +381,7 @@ export class ThreeMapRenderer {
     );
     this.pointerDown = null;
     event.currentTarget?.releasePointerCapture?.(event.pointerId);
-    if (distance > CLICK_TOLERANCE) return;
+    if (!event.isPrimary || event.button !== 0 || distance > CLICK_TOLERANCE) return;
 
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.set(
@@ -383,9 +404,17 @@ export class ThreeMapRenderer {
   }
 
   handlePointerCancel(event) {
+    this.activePointerIds.delete(event.pointerId);
     if (event.pointerId !== this.pointerDown?.pointerId) return;
     this.pointerDown = null;
     event.currentTarget?.releasePointerCapture?.(event.pointerId);
+  }
+
+  handleLostPointerCapture(event) {
+    this.activePointerIds.delete(event.pointerId);
+    if (event.pointerId === this.pointerDown?.pointerId) {
+      this.pointerDown = null;
+    }
   }
 
   handleControlStart() {
