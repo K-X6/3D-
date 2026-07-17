@@ -549,7 +549,7 @@
 ### 测试基础设施迁移
 
 - package.json 中的 test:unit 改为运行全部 Vitest 测试，不能只运行旧的 metrics.test.js。
-- 端到端测试启动器使用稳定的 data-app-ready 标记判断页面就绪，不再等待旧页面标题。
+- 端到端测试启动器只检查服务器返回 HTTP 200，不再等待旧页面标题；Playwright 打开页面后再等待运行时 data-app-ready 标记。
 - 禁止遗留未经说明的 test.only 和 test.skip。
 - 自动化主要覆盖 Chromium；发布前在最新版 Edge、Chrome、移动 Safari 和移动 Chrome 做人工冒烟检查。
 
