@@ -31,6 +31,13 @@ describe('administrative tree', () => {
     expect(tree.canDrillDown('469005')).toBe(false);
   });
 
+  it('returns a reusable frozen empty children array for unknown adcodes', () => {
+    const children = tree.getChildren('unknown');
+
+    expect(children).toBe(tree.getChildren('also-unknown'));
+    expect(Object.isFrozen(children)).toBe(true);
+  });
+
   it('searches names, short names, and adcodes with complete paths', () => {
     expect(tree.search('天河')).toEqual([
       expect.objectContaining({

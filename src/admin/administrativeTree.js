@@ -2,6 +2,7 @@ export function createAdministrativeTree(nodes) {
   const nodeByAdcode = new Map();
   const childrenByAdcode = new Map();
   const orderedNodes = [];
+  const emptyChildren = Object.freeze([]);
   let root;
 
   for (const sourceNode of nodes) {
@@ -50,7 +51,7 @@ export function createAdministrativeTree(nodes) {
   }
 
   function getChildren(adcode) {
-    return childrenByAdcode.get(String(adcode)) || [];
+    return childrenByAdcode.get(String(adcode)) || emptyChildren;
   }
 
   function getPath(adcode) {
