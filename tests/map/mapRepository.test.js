@@ -5,8 +5,10 @@ import {
   MapValidationError
 } from '../../src/map/mapRepository.js';
 import { mapFixtures } from '../../src/data/fixtures/mapFixtures.js';
+import { mapManifestFixture } from '../../src/data/fixtures/mapManifestFixture.js';
+import { createMapManifest } from '../../src/map/mapManifest.js';
 
-const validGeoJson = featureCollection([polygonFeature('440000', 'Guangdong')]);
+const validGeoJson = featureCollection([polygonFeature('440100', 'Guangzhou')]);
 
 describe('map repository', () => {
   it('provides deterministic synthetic Polygon fixtures for every supported scope', () => {
@@ -46,37 +48,67 @@ describe('map repository', () => {
       expect(options.headers).toEqual({ Accept: 'application/json' });
       return response(200, validGeoJson);
     };
-    const repository = createMapRepository({ fetchImpl, fixtures: {} });
+    const repository = createMapRepository({
+      fetchImpl,
+      fixtures: {},
+      manifest: mapManifestFixture
+    });
 
     const result = await repository.loadScope('440000');
 
     expect(result).toEqual({
       geoJson: validGeoJson,
-      provenance: { mode: 'local-only', source: '/maps/local-only/440000.json' }
+      provenance: {
+        mode: 'local-only',
+        source: '/maps/local-only/440000.json',
+        version: 'fixture-2026-07-17',
+        crs: 'EPSG:4326',
+        license: 'test-only',
+        publishable: false
+      }
     });
     expect(result.geoJson).toBe(validGeoJson);
   });
 
   it('uses the matching fixture when the local-only map returns 404', async () => {
-    const fixture = featureCollection([polygonFeature('110000', 'Beijing')]);
+    const fixture = featureCollection([polygonFeature('110101', 'Dongcheng')]);
     const repository = createMapRepository({
       fetchImpl: async () => response(404),
-      fixtures: { '110000': fixture }
+      fixtures: { '110000': fixture },
+      manifest: mapManifestFixture,
+      allowFixtureFallback: true
     });
 
     await expect(repository.loadScope('110000')).resolves.toEqual({
       geoJson: fixture,
-      provenance: { mode: 'fixture', source: 'fixture:110000' }
+      provenance: {
+        mode: 'fixture',
+        source: 'fixture:110000',
+        version: 'fixture-2026-07-17',
+        crs: 'EPSG:4326',
+        license: 'test-only',
+        publishable: false
+      }
     });
   });
 
   it('throws MapLoadError for a server error without using a fixture', async () => {
     const repository = createMapRepository({
       fetchImpl: async () => response(500),
-      fixtures: { '110000': validGeoJson }
+      fixtures: { '110000': validGeoJson },
+      manifest: mapManifestFixture
     });
 
     await expect(repository.loadScope('110000')).rejects.toBeInstanceOf(MapLoadError);
+  });
+
+  it('requires a manifest before loading a scope', async () => {
+    const repository = createMapRepository({
+      fetchImpl: async () => response(200, validGeoJson),
+      fixtures: {}
+    });
+
+    await expect(repository.loadScope('440000')).rejects.toThrow('Map manifest is required');
   });
 
   it.each([
@@ -95,7 +127,8 @@ describe('map repository', () => {
   ])('throws MapValidationError when the GeoJSON %s', async (_description, geoJson) => {
     const repository = createMapRepository({
       fetchImpl: async () => response(200, geoJson),
-      fixtures: {}
+      fixtures: {},
+      manifest: mapManifestFixture
     });
 
     await expect(repository.loadScope('440000')).rejects.toBeInstanceOf(MapValidationError);
@@ -104,7 +137,8 @@ describe('map repository', () => {
   it('throws MapValidationError when a 200 response body is not JSON', async () => {
     const repository = createMapRepository({
       fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } }),
-      fixtures: {}
+      fixtures: {},
+      manifest: mapManifestFixture
     });
 
     await expect(repository.loadScope('440000')).rejects.toBeInstanceOf(MapValidationError);
@@ -114,10 +148,35 @@ describe('map repository', () => {
     const abortError = new DOMException('Aborted', 'AbortError');
     const repository = createMapRepository({
       fetchImpl: async () => { throw abortError; },
-      fixtures: { '440000': validGeoJson }
+      fixtures: { '440000': validGeoJson },
+      manifest: mapManifestFixture
     });
 
     await expect(repository.loadScope('440000')).rejects.toBe(abortError);
+  });
+
+  it('rejects a map that omits a manifest child', async () => {
+    const manifest = createMapManifest([scopeEntry(['440000', '110000'])]);
+    const repository = createMapRepository({
+      manifest,
+      fetchImpl: async () => response(200, featureCollection([polygonFeature('440000', 'Guangdong')]))
+    });
+
+    await expect(repository.loadScope('100000')).rejects.toThrow(/missing child.*110000/i);
+  });
+
+  it('rejects duplicate and unexpected feature adcodes', async () => {
+    const manifest = createMapManifest([scopeEntry(['440000'])]);
+    const repository = createMapRepository({
+      manifest,
+      fetchImpl: async () => response(200, featureCollection([
+        polygonFeature('440000', 'Guangdong'),
+        polygonFeature('440000', 'Duplicate'),
+        polygonFeature('110000', 'Unexpected')
+      ]))
+    });
+
+    await expect(repository.loadScope('100000')).rejects.toThrow(/duplicate|unexpected/i);
   });
 });
 
@@ -148,5 +207,23 @@ function polygonFeatureWithCoordinates(coordinates) {
   return {
     ...polygonFeature('440000', 'Guangdong'),
     geometry: { type: 'Polygon', coordinates }
+  };
+}
+
+function scopeEntry(expectedChildAdcodes) {
+  return {
+    scopeAdcode: '100000',
+    parentAdcode: null,
+    level: 'country',
+    path: '/maps/local-only/100000.json',
+    expectedChildAdcodes,
+    coverage: 'exact',
+    version: 'test-2026-07-17',
+    crs: 'EPSG:4326',
+    source: 'synthetic-test-geometry',
+    license: 'test-only',
+    checksum: 'test:100000',
+    publishable: false,
+    mode: 'fixture'
   };
 }

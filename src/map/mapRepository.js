@@ -15,10 +15,23 @@ export class MapValidationError extends Error {
   }
 }
 
-export function createMapRepository({ fetchImpl = fetch, fixtures = mapFixtures, baseUrl = '/maps/local-only' } = {}) {
+export function createMapRepository({
+  fetchImpl = fetch,
+  fixtures = mapFixtures,
+  manifest,
+  allowFixtureFallback = false
+} = {}) {
   async function loadScope(adcode, { signal } = {}) {
     const scopeAdcode = String(adcode);
-    const source = `${baseUrl}/${scopeAdcode}.json`;
+    if (!manifest?.getScope) {
+      throw new MapValidationError('Map manifest is required');
+    }
+
+    const scopeEntry = manifest.getScope(scopeAdcode);
+    if (!scopeEntry) {
+      throw new MapValidationError(`Map manifest does not contain scope ${scopeAdcode}`);
+    }
+    const source = scopeEntry.path;
 
     try {
       const response = await fetchImpl(source, {
@@ -26,13 +39,16 @@ export function createMapRepository({ fetchImpl = fetch, fixtures = mapFixtures,
         signal
       });
 
-      if (response.status === 404) {
+      if (response.status === 404 && allowFixtureFallback) {
         const geoJson = fixtures[scopeAdcode];
         if (!geoJson) {
           throw new MapLoadError(`No local-only map or fixture for ${scopeAdcode}`, response.status);
         }
-        validateGeoJson(geoJson);
-        return { geoJson, provenance: { mode: 'fixture', source: `fixture:${scopeAdcode}` } };
+        assertScopeMatchesManifest(geoJson, scopeEntry);
+        return {
+          geoJson,
+          provenance: createProvenance(scopeEntry, { mode: 'fixture', source: `fixture:${scopeAdcode}` })
+        };
       }
 
       if (response.status !== 200 || !response.ok) {
@@ -49,8 +65,11 @@ export function createMapRepository({ fetchImpl = fetch, fixtures = mapFixtures,
         throw new MapValidationError(`Map for ${scopeAdcode} is not valid JSON`, error);
       }
 
-      validateGeoJson(geoJson);
-      return { geoJson, provenance: { mode: 'local-only', source } };
+      assertScopeMatchesManifest(geoJson, scopeEntry);
+      return {
+        geoJson,
+        provenance: createProvenance(scopeEntry, { mode: 'local-only', source })
+      };
     } catch (error) {
       if (isAbortError(error)) {
         throw error;
@@ -60,6 +79,37 @@ export function createMapRepository({ fetchImpl = fetch, fixtures = mapFixtures,
   }
 
   return Object.freeze({ loadScope });
+}
+
+export function assertScopeMatchesManifest(geoJson, scopeEntry) {
+  validateGeoJson(geoJson);
+  const seen = new Set();
+  for (const feature of geoJson.features) {
+    const adcode = String(feature.properties.adcode);
+    if (seen.has(adcode)) throw new MapValidationError(`Map contains duplicate child ${adcode}`);
+    seen.add(adcode);
+  }
+
+  for (const expected of scopeEntry.expectedChildAdcodes) {
+    if (!seen.has(expected)) throw new MapValidationError(`Map is missing child ${expected}`);
+  }
+  for (const actual of seen) {
+    if (scopeEntry.coverage === 'exact' && !scopeEntry.expectedChildAdcodes.includes(actual)) {
+      throw new MapValidationError(`Map contains unexpected child ${actual}`);
+    }
+  }
+  return geoJson;
+}
+
+function createProvenance(scopeEntry, { mode, source }) {
+  return {
+    mode,
+    source,
+    version: scopeEntry.version,
+    crs: scopeEntry.crs,
+    license: scopeEntry.license,
+    publishable: scopeEntry.publishable
+  };
 }
 
 function validateGeoJson(geoJson) {
