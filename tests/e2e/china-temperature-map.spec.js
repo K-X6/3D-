@@ -197,6 +197,32 @@ test('全国选择广东并显示一致的详情和选中状态', async ({ page 
   await expect.poll(async () => (await getState(page)).selectedAdcode).toBe('440000');
 });
 
+test('选择天河后显示完整测试天气字段和来源', async ({ page }) => {
+  await openFixtureApp(page);
+  await page.getByRole('button', { name: '搜索地区' }).click();
+  await page.getByRole('searchbox', { name: '搜索省、市或区县' }).fill('天河区');
+  await page.locator('[data-search-result="440106"]').click();
+
+  const detail = page.locator('.region-detail');
+  await expect(detail).toContainText('31.2°C');
+  await expect(detail).toContainText('多云');
+  await expect(detail).toContainText('体感温度');
+  await expect(detail).toContainText('湿度');
+  await expect(detail).toContainText('风向与风力');
+  await expect(detail).toContainText('模型估算测试数据');
+  await expect(page.locator('.data-notes')).toContainText('测试专用，不可发布');
+});
+
+test('天气可选字段缺失时显示暂无数据而不泄露程序值', async ({ page }) => {
+  await openFixtureApp(page);
+  await page.locator('[data-region-select="820000"]').click();
+
+  const detail = page.locator('.region-detail');
+  await expect(detail).toContainText('31.0°C');
+  await expect(detail).toContainText('暂无数据');
+  await expect(detail).not.toContainText(/undefined|null|NaN/);
+});
+
 test('搜索天河区进入广州 scope、选中天河并恢复列表焦点', async ({ page }) => {
   await openFixtureApp(page);
 

@@ -179,9 +179,6 @@ function renderOperationStatus(model) {
 function renderDetailPanel({ detailRegion, model, sourceLabel }) {
   const detailTitle = detailRegion?.name ?? '当前层级概览';
   const pathLabel = detailRegion?.pathLabel ?? model.pathNodes.map((node) => node.name).join(' / ');
-  const missingCount = detailRegion
-    ? Math.max(0, detailRegion.totalCount - detailRegion.validCount)
-    : 0;
 
   return `
     <details class="detail-panel" data-controller-open="${model.detailsOpen}" ${model.detailsOpen ? 'open' : ''}>
@@ -195,15 +192,7 @@ function renderDetailPanel({ detailRegion, model, sourceLabel }) {
           <h2 id="detail-title">${escapeHtml(detailTitle)}</h2>
           <p class="path-label">${escapeHtml(pathLabel)}</p>
           ${detailRegion ? `
-            <dl class="detail-metrics">
-              ${metricItem('显示温度', formatRegionTemperature(detailRegion))}
-              ${metricItem('数据状态', detailRegion.status === 'available' ? '有效' : '数据不足')}
-              ${metricItem('有效样本', `${detailRegion.validCount} / ${detailRegion.totalCount}`)}
-              ${metricItem('新鲜 / 缓存', `${detailRegion.freshCount} / ${detailRegion.staleCount}`)}
-              ${metricItem('缺失样本', `${missingCount}`)}
-              ${metricItem('有效时间', formatValidRange(detailRegion))}
-            </dl>
-            <p class="calculation-note">${escapeHtml(detailRegion.calculationNote)}</p>
+            ${renderWeatherGrid(model.detailWeather)}
             ${detailRegion.canDrillDown ? `
               <button class="drill-primary" type="button" data-region-drill="${escapeAttribute(detailRegion.adcode)}">进入下一级</button>
             ` : '<p class="leaf-note">该地区已是当前行政树的叶子节点。</p>'}
@@ -228,13 +217,57 @@ function renderDetailPanel({ detailRegion, model, sourceLabel }) {
           <h2 id="data-notes-title">来源与口径</h2>
           <dl>
             <div><dt>地图来源</dt><dd>${sourceLabel}</dd></div>
+            <div><dt>地图版本</dt><dd>${escapeHtml(formatWeatherValue(model.provenance?.version))}</dd></div>
+            <div><dt>坐标参考系</dt><dd>${escapeHtml(formatWeatherValue(model.provenance?.crs))}</dd></div>
+            <div><dt>地图许可</dt><dd>${escapeHtml(formatMapLicense(model.provenance))}</dd></div>
             <div><dt>天气数据</dt><dd>${WEATHER_FIXTURE_LABEL}</dd></div>
           </dl>
+          ${detailRegion ? `<p class="calculation-note">${escapeHtml(detailRegion.calculationNote)}</p>` : ''}
           <p>非叶子省级行政区使用其直接子节点记录等权计算；其他地区使用自身记录。缺失记录不补齐，不足半数时不参与当前层排名。</p>
         </section>
       </div>
     </details>
   `;
+}
+
+function renderWeatherGrid(weather) {
+  const source = weather?.source === 'fixture'
+    ? WEATHER_FIXTURE_LABEL
+    : formatWeatherValue(weather?.source);
+  const highLow = Number.isFinite(weather?.high) && Number.isFinite(weather?.low)
+    ? `${weather.high}°C / ${weather.low}°C`
+    : '暂无数据';
+  const wind = weather?.windDirection && weather?.windLevel
+    ? `${weather.windDirection} ${weather.windLevel}`
+    : '暂无数据';
+
+  return `
+    <dl class="weather-grid" aria-label="所选地区天气">
+      ${weatherItem('当前温度', formatWeatherValue(weather?.temperature, '°C'))}
+      ${weatherItem('天气状况', formatWeatherValue(weather?.condition))}
+      ${weatherItem('体感温度', formatWeatherValue(weather?.feelsLike, '°C'))}
+      ${weatherItem('今日高 / 低', highLow)}
+      ${weatherItem('湿度', formatWeatherValue(weather?.humidity, '%'))}
+      ${weatherItem('风向与风力', wind)}
+      ${weatherItem('更新时间', formatWeatherValue(weather?.observedAt))}
+      ${weatherItem('数据来源', source)}
+    </dl>
+  `;
+}
+
+function weatherItem(label, value) {
+  return `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`;
+}
+
+function formatWeatherValue(value, suffix = '') {
+  if (value === null || value === undefined || value === '') return '暂无数据';
+  return `${value}${suffix}`;
+}
+
+function formatMapLicense(provenance) {
+  if (provenance?.publishable) return provenance.license;
+  if (provenance?.mode === 'fixture') return '测试专用，不可发布';
+  return '来源或许可未核实，不可发布';
 }
 
 function renderRegionRow(region, selectedAdcode) {

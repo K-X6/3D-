@@ -105,6 +105,7 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
         loading: Boolean(state.pendingPath),
         error: state.error,
         provenance: currentScope?.provenance ?? null,
+        detailWeather: regions.find((region) => region.adcode === state.selectedAdcode)?.weather ?? null,
         coveragePercent: totalSamples ? Math.round((validSamples / totalSamples) * 100) : 0,
         cruiseEnabled: state.cruiseEnabled,
         reducedMotion,
@@ -363,6 +364,7 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
     return Object.freeze({
       ...node,
       ...aggregate,
+      weather: weatherByAdcode[node.adcode] ?? null,
       canDrillDown: tree.canDrillDown(node.adcode),
       pathLabel: tree.getPath(node.adcode).map((pathNode) => pathNode.name).join(' / '),
       calculationNote: aggregateFromChildren
