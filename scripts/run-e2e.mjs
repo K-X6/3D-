@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
 import process from 'node:process';
+import { isServerReady } from './server-readiness.mjs';
 
 const host = '127.0.0.1';
 const port = await getFreePort();
@@ -43,18 +44,13 @@ function waitForServer() {
       }
 
       const request = http.get(url, (response) => {
-        let body = '';
-        response.setEncoding('utf8');
-        response.on('data', (chunk) => {
-          body += chunk;
-        });
-        response.on('end', () => {
-          if (response.statusCode === 200 && body.includes('3D 城市热力可视化')) {
-            resolve();
-            return;
-          }
-          setTimeout(check, 250);
-        });
+        if (isServerReady({ statusCode: response.statusCode })) {
+          response.resume();
+          resolve();
+          return;
+        }
+        response.resume();
+        setTimeout(check, 250);
       });
 
       request.on('error', (error) => {

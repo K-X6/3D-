@@ -73,6 +73,7 @@ function countSampledRgbaColors(png) {
 
 test('页面显示 3D 城市仪表盘并支持时间切换', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('#app')).toHaveAttribute('data-app-ready', 'true');
   await expect(page.getByRole('heading', { name: '3D 城市热力可视化' })).toBeVisible();
   await expect(page.getByRole('button', { name: '傍晚' })).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();

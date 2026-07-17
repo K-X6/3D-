@@ -130,3 +130,4 @@ function render() {
 }
 
 render();
+app.dataset.appReady = 'true';
