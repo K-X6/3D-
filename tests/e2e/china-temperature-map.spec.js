@@ -725,6 +725,7 @@ test('移动端详情折叠状态在巡游重渲染后保持', async ({ page }) 
   const details = page.locator('.detail-panel');
   await details.locator(':scope > summary').click();
   await expect(details).not.toHaveAttribute('open', '');
+  await expect.poll(async () => (await getState(page)).detailsOpen).toBe(false);
   const canvasCenterHit = await page.locator('canvas').evaluate((canvas) => {
     const rect = canvas.getBoundingClientRect();
     const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
