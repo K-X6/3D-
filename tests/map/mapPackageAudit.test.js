@@ -24,6 +24,31 @@ describe('map package audit', () => {
       expect.objectContaining({ scopeAdcode: '440100', code: 'invalid-map' })
     ]));
   });
+
+  it.each([
+    ['a synchronous throw', () => { throw new Error('EACCES'); }],
+    ['an asynchronous rejection', () => Promise.reject(new Error('network unavailable'))]
+  ])('reports %s from a loader and continues auditing', async (_description, failingLoad) => {
+    const manifest = createMapManifest([
+      entry('100000', true),
+      entry('440000', true),
+      entry('440100', true)
+    ]);
+    const loadGeoJson = (scope) => {
+      if (scope.scopeAdcode === '100000') return validMap(scope.expectedChildAdcodes);
+      if (scope.scopeAdcode === '440000') return failingLoad();
+      return { type: 'FeatureCollection', features: [] };
+    };
+
+    const report = await auditMapPackage({ manifest, loadGeoJson });
+
+    expect(report.checkedScopes).toBe(3);
+    expect(report.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ scopeAdcode: '440000', code: 'load-failed' }),
+      expect.objectContaining({ scopeAdcode: '440000', message: expect.any(String) }),
+      expect.objectContaining({ scopeAdcode: '440100', code: 'invalid-map' })
+    ]));
+  });
 });
 
 function entry(scopeAdcode, publishable) {

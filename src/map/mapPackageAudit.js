@@ -9,7 +9,15 @@ export async function auditMapPackage({ manifest, loadGeoJson }) {
       issues.push({ scopeAdcode: scope.scopeAdcode, code: 'not-publishable' });
     }
 
-    const geoJson = await loadGeoJson(scope);
+    let geoJson;
+    try {
+      geoJson = await loadGeoJson(scope);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      issues.push({ scopeAdcode: scope.scopeAdcode, code: 'load-failed', message });
+      continue;
+    }
+
     if (!geoJson) {
       issues.push({ scopeAdcode: scope.scopeAdcode, code: 'missing-file' });
       continue;
