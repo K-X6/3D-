@@ -27,9 +27,7 @@ export function renderDashboard({ root, model, onIntent }) {
   const selectedRegion = model.regions.find((region) => region.adcode === model.selectedAdcode);
   const detailRegion = selectedRegion ?? null;
   const canGoBack = model.committedPath.length > 1 && !model.loading;
-  let sourceLabel = '地图尚未加载';
-  if (model.provenance?.mode === 'local-only') sourceLabel = '本地地图文件';
-  if (model.provenance?.mode === 'fixture') sourceLabel = '合成测试地图';
+  const sourceLabel = formatMapSourceLabel(model.provenance);
 
   const loadingLabel = model.loading ? '加载中' : model.error ? '更新失败' : '已更新';
   const cruiseDisabled = model.reducedMotion || model.loading;
@@ -268,6 +266,12 @@ function formatMapLicense(provenance) {
   if (provenance?.publishable) return provenance.license;
   if (provenance?.mode === 'fixture') return '测试专用，不可发布';
   return '来源或许可未核实，不可发布';
+}
+
+export function formatMapSourceLabel(provenance) {
+  if (!provenance) return '地图尚未加载';
+  if (provenance.mode === 'fixture') return '合成测试地图';
+  return provenance.publishable ? '已审核发布地图' : '未验证本机原型地图';
 }
 
 function renderRegionRow(region, selectedAdcode) {

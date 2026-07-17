@@ -401,7 +401,7 @@ test('延迟广东响应不能覆盖随后提交的北京导航', async ({ page 
   await expect(regionRow(page, '440100')).toHaveCount(0);
 });
 
-test('本地父地图进入缺失子地图后切换为合成地图来源', async ({ page }) => {
+test('fixture manifest keeps fixture provenance for fetched and fallback maps', async ({ page }) => {
   await openFixtureApp(page, (route) => {
     if (route.request().url().endsWith('/100000.json')) {
       return route.fulfill({
@@ -413,8 +413,8 @@ test('本地父地图进入缺失子地图后切换为合成地图来源', async
     return route.fulfill({ status: 404 });
   });
 
-  await expect(page.locator('.data-notes')).toContainText('本地地图文件');
-  await expect.poll(async () => (await getState(page)).currentScope.provenance.mode).toBe('local-only');
+  await expect(page.locator('.data-notes')).toContainText('合成测试地图');
+  await expect.poll(async () => (await getState(page)).currentScope.provenance.mode).toBe('fixture');
   await drillInto(page, '440000', GUANGDONG_PATH);
   await expect(page.locator('.data-notes')).toContainText('合成测试地图');
   await expect.poll(async () => (await getState(page)).currentScope.provenance.mode).toBe('fixture');

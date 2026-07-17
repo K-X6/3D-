@@ -42,7 +42,7 @@ describe('map repository', () => {
     }
   });
 
-  it('returns a valid local-only FeatureCollection unchanged', async () => {
+  it('preserves the fixture manifest mode for a successfully fetched map', async () => {
     const fetchImpl = async (url, options) => {
       expect(url).toBe('/maps/local-only/440000.json');
       expect(options.headers).toEqual({ Accept: 'application/json' });
@@ -59,7 +59,7 @@ describe('map repository', () => {
     expect(result).toEqual({
       geoJson: validGeoJson,
       provenance: {
-        mode: 'local-only',
+        mode: 'fixture',
         source: '/maps/local-only/440000.json',
         version: 'fixture-2026-07-17',
         crs: 'EPSG:4326',
@@ -68,6 +68,26 @@ describe('map repository', () => {
       }
     });
     expect(result.geoJson).toBe(validGeoJson);
+  });
+
+  it('preserves published provenance for a successfully fetched reviewed map', async () => {
+    const manifest = createMapManifest([publishedScopeEntry(['440100'])]);
+    const repository = createMapRepository({
+      manifest,
+      fetchImpl: async () => response(200, validGeoJson)
+    });
+
+    await expect(repository.loadScope('100000')).resolves.toEqual({
+      geoJson: validGeoJson,
+      provenance: {
+        mode: 'published',
+        source: '/maps/published/100000.json',
+        version: '2026-07-18',
+        crs: 'EPSG:4326',
+        license: 'CC-BY-4.0',
+        publishable: true
+      }
+    });
   });
 
   it('uses the matching fixture when the local-only map returns 404', async () => {
@@ -237,5 +257,18 @@ function scopeEntry(expectedChildAdcodes) {
     checksum: 'test:100000',
     publishable: false,
     mode: 'fixture'
+  };
+}
+
+function publishedScopeEntry(expectedChildAdcodes) {
+  return {
+    ...scopeEntry(expectedChildAdcodes),
+    path: '/maps/published/100000.json',
+    version: '2026-07-18',
+    source: 'national-boundary-authority',
+    license: 'CC-BY-4.0',
+    checksum: 'sha256:reviewed',
+    publishable: true,
+    mode: 'published'
   };
 }

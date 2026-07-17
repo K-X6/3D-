@@ -1,8 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-const TEXT_ARTIFACT_EXTENSIONS = new Set(['.css', '.html', '.js', '.json', '.map']);
-const FORBIDDEN_REFERENCE = '/maps/local-only/';
+const FORBIDDEN_LITERAL = 'local-only';
 
 export async function assertProductionMapBoundary(outputDirectory) {
   const root = path.resolve(outputDirectory);
@@ -25,14 +24,18 @@ export async function assertProductionMapBoundary(outputDirectory) {
 
   const referencedBy = [];
   for (const filePath of await listFiles(root)) {
-    if (!TEXT_ARTIFACT_EXTENSIONS.has(path.extname(filePath))) continue;
-    if ((await readFile(filePath, 'utf8')).includes(FORBIDDEN_REFERENCE)) {
+    if (await containsForbiddenLiteral(filePath)) {
       referencedBy.push(path.relative(root, filePath));
     }
   }
   if (referencedBy.length) {
-    throw new Error(`Forbidden local-only map reference in production output: ${referencedBy.join(', ')}`);
+    throw new Error(`Forbidden local-only literal in production output: ${referencedBy.join(', ')}`);
   }
+}
+
+async function containsForbiddenLiteral(filePath) {
+  const contents = await readFile(filePath);
+  return !contents.includes(0) && contents.toString('utf8').includes(FORBIDDEN_LITERAL);
 }
 
 async function listFiles(directory) {

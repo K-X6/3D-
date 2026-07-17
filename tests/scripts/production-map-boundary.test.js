@@ -30,12 +30,13 @@ describe('production map boundary', () => {
     );
   });
 
-  it('rejects a bundled local-only URL', async () => {
+  it('rejects the literal local-only in every text artifact', async () => {
     const outputDirectory = await createOutputDirectory();
-    await writeFile(path.join(outputDirectory, 'index.js'), 'fetch("/maps/local-only/100000.json")');
+    await mkdir(path.join(outputDirectory, 'assets'), { recursive: true });
+    await writeFile(path.join(outputDirectory, 'assets', 'notice.txt'), 'developer local-only provenance');
 
     await expect(assertProductionMapBoundary(outputDirectory)).rejects.toThrow(
-      'Forbidden local-only map reference'
+      'Forbidden local-only literal'
     );
   });
 });

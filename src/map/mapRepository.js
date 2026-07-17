@@ -40,7 +40,7 @@ export function createMapRepository({
       if (response.status === 404 && allowFixtureFallback) {
         const geoJson = fixtures[scopeAdcode];
         if (!geoJson) {
-          throw new MapLoadError(`No local-only map or fixture for ${scopeAdcode}`, response.status);
+          throw new MapLoadError(`No verified map or fixture for ${scopeAdcode}`, response.status);
         }
         assertScopeMatchesManifest(geoJson, scopeEntry);
         return {
@@ -66,7 +66,7 @@ export function createMapRepository({
       assertScopeMatchesManifest(geoJson, scopeEntry);
       return {
         geoJson,
-        provenance: createProvenance(scopeEntry, { mode: 'local-only', source })
+        provenance: createProvenance(scopeEntry, { mode: scopeEntry.mode, source })
       };
     } catch (error) {
       if (isAbortError(error)) {
