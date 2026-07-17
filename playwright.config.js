@@ -18,6 +18,14 @@ export default defineConfig({
     {
       name: 'mobile',
       use: { ...devices['Pixel 5'] }
+    },
+    {
+      name: 'tablet',
+      use: { viewport: { width: 768, height: 1024 } }
+    },
+    {
+      name: 'narrow-mobile',
+      use: { viewport: { width: 375, height: 812 } }
     }
   ]
 });
