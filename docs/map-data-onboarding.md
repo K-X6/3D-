@@ -1,3 +1,9 @@
+## 强制发布资格
+
+正式地图条目的批准目录固定为 `public/maps/published/`，其清单 `path` 必须为 `/maps/published/...`，且 `mode` 必须为 `published`。只有同时满足这些条件并设置 `publishable: true` 的条目才具备发布资格。
+
+`source`、`license`、`version`、`crs` 和 `checksum` 必须记录实际、可核验的信息，不能使用 `unverified`、`test`、`synthetic`、fixture、placeholder、example、sample 或 mock 等占位语义。未满足任一条件的条目会被审计报告为 `unapproved-publication`；`publishable: false` 的条目还会保留 `not-publishable`。
+
 # 地图数据入库说明
 
 ## 数据来源

@@ -49,23 +49,68 @@ describe('map package audit', () => {
       expect.objectContaining({ scopeAdcode: '440100', code: 'invalid-map' })
     ]));
   });
+
+  it('rejects a publishable local-only scope with unverified metadata', async () => {
+    const manifest = createMapManifest([
+      entry('100000', true, {
+        path: '/maps/local-only/100000.json',
+        mode: 'local-only',
+        source: 'unverified-local-file',
+        license: 'unverified',
+        version: 'test-2026-07-17',
+        checksum: 'synthetic:100000'
+      })
+    ]);
+
+    const report = await auditMapPackage({
+      manifest,
+      loadGeoJson: async (scope) => validMap(scope.expectedChildAdcodes)
+    });
+
+    expect(report.ok).toBe(false);
+    expect(report.issues).toContainEqual({
+      scopeAdcode: '100000',
+      code: 'unapproved-publication'
+    });
+  });
+
+  it.each(['source', 'license', 'version', 'crs', 'checksum'])(
+    'rejects a publishable scope with synthetic %s metadata',
+    async (field) => {
+      const manifest = createMapManifest([
+        entry('100000', true, { [field]: 'synthetic' })
+      ]);
+
+      const report = await auditMapPackage({
+        manifest,
+        loadGeoJson: async (scope) => validMap(scope.expectedChildAdcodes)
+      });
+
+      expect(report.ok).toBe(false);
+      expect(report.issues).toContainEqual({
+        scopeAdcode: '100000',
+        code: 'unapproved-publication'
+      });
+    }
+  );
 });
 
-function entry(scopeAdcode, publishable) {
+function entry(scopeAdcode, publishable, overrides = {}) {
   return {
     scopeAdcode,
     parentAdcode: scopeAdcode === '100000' ? null : '100000',
     level: scopeAdcode === '100000' ? 'country' : 'province',
-    path: `/maps/local-only/${scopeAdcode}.json`,
+    path: `/maps/published/${scopeAdcode}.json`,
     expectedChildAdcodes: [`${scopeAdcode}:child`],
     coverage: 'exact',
-    version: 'test-2026-07-17',
+    version: '2026-07-17',
     crs: 'EPSG:4326',
-    source: 'test-source',
-    license: 'test-license',
-    checksum: `test:${scopeAdcode}`,
+    source: 'national-boundary-authority',
+    license: 'CC-BY-4.0',
+    checksum: 'sha256:8cd7f1e0cf9057ca16e904cd0af3f00fbdc4b815b1c4c53c973ee46c0ee714ad',
     publishable,
-    mode: 'test'
+    mode: 'published',
+    ...overrides
   };
 }
 
