@@ -16,9 +16,9 @@ const MOBILE_VIEWPORT_MAX = 760;
 const CLICK_TOLERANCE = 8;
 const BACKGROUND_COLOR = '#62717d';
 const SELECTED_OFFSET = 0.22;
+const BASE_REGION_DEPTH = 0.18;
 const CAMERA_ELEVATION_FACTOR = 1;
 const CAMERA_DEPTH_FACTOR = 0.33;
-const MIN_TEMPERATURE_EXTRUSION_AREA_RATIO = 0.01;
 
 export function normalizeRendererView(view) {
   const featureAdcodes = new Set(
@@ -33,9 +33,6 @@ export function normalizeRendererView(view) {
     }
     if (!featureAdcodes.has(adcode)) {
       throw new Error(`Renderer region ${adcode} is missing from GeoJSON`);
-    }
-    if (!Number.isFinite(region?.height)) {
-      throw new Error(`Renderer region ${adcode} must have a finite height`);
     }
     regionAdcodes.add(adcode);
   }
@@ -118,16 +115,11 @@ export class ThreeMapRenderer {
         const adcode = String(feature.properties.adcode);
         const region = regions.get(adcode);
         const interactive = Boolean(region);
-        const height = region?.height ?? 0;
         const shapes = featureToShapes(feature, projection);
-        const shapeAreas = shapes.map((shape) => Math.abs(THREE.ShapeUtils.area(shape.getPoints())));
-        const largestShapeArea = shapeAreas.reduce((maximum, area) => Math.max(maximum, area), 0);
-        const minimumExtrusionArea = largestShapeArea * MIN_TEMPERATURE_EXTRUSION_AREA_RATIO;
-        const meshes = shapes.map((shape, index) => this.createRegionMesh({
+        const meshes = shapes.map((shape) => this.createRegionMesh({
           shape,
           adcode,
           color: region?.color ?? BACKGROUND_COLOR,
-          height: shapeAreas[index] >= minimumExtrusionArea ? height : 0,
           interactive
         }));
 
@@ -297,10 +289,9 @@ export class ThreeMapRenderer {
     this.scene.add(ambient, key);
   }
 
-  createRegionMesh({ shape, adcode, color, height, interactive }) {
-    const depth = 0.25 + height;
+  createRegionMesh({ shape, adcode, color, interactive }) {
     const geometry = new THREE.ExtrudeGeometry(shape, {
-      depth,
+      depth: BASE_REGION_DEPTH,
       bevelEnabled: false
     });
     const material = new THREE.MeshStandardMaterial({
@@ -323,7 +314,7 @@ export class ThreeMapRenderer {
       boundaryGeometry,
       new THREE.LineBasicMaterial({ color: '#c8d0d5', transparent: true, opacity: 0.58 })
     );
-    boundary.position.z = depth + 0.002;
+    boundary.position.z = BASE_REGION_DEPTH + 0.002;
     boundary.userData.interactive = false;
     boundary.renderOrder = 2;
     mesh.add(boundary);

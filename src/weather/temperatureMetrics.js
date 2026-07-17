@@ -27,18 +27,6 @@ export function getTemperatureColor(value) {
   );
 }
 
-export function getRelativeTemperatureHeight(value, minimum, maximum) {
-  const roundedValue = roundTemperature(value);
-  const roundedMinimum = roundTemperature(minimum);
-  const roundedMaximum = roundTemperature(maximum);
-
-  if (roundedValue === null || roundedMinimum === null || roundedMaximum === null || roundedMaximum === roundedMinimum) {
-    return 0;
-  }
-
-  return Math.min(0.65, Math.max(0, ((roundedValue - roundedMinimum) / (roundedMaximum - roundedMinimum)) * 0.65));
-}
-
 export function aggregateTemperature(records, totalSamples) {
   const totalCount = Number.isInteger(totalSamples) && totalSamples > 0 ? totalSamples : 0;
   const validRecords = (Array.isArray(records) ? records : []).filter(

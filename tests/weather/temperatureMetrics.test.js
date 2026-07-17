@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   aggregateTemperature,
   getTemperatureColor,
-  getRelativeTemperatureHeight,
   roundTemperature,
   summarizeVisibleRegions
 } from '../../src/weather/temperatureMetrics.js';
@@ -128,12 +127,6 @@ describe('temperature metrics', () => {
       coldest: { adcode: '1' },
       ranked: [{ adcode: '1' }]
     });
-  });
-
-  it('normalizes map height against the visible temperature range', () => {
-    expect(getRelativeTemperatureHeight(31.2, 27, 36)).toBeCloseTo(0.3033, 4);
-    expect(getRelativeTemperatureHeight(null, 27, 36)).toBe(0);
-    expect(getRelativeTemperatureHeight(30, 30, 30)).toBe(0);
   });
 
   it('exports the exact frozen fixture records', () => {

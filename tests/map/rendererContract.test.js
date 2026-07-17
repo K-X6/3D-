@@ -46,15 +46,6 @@ describe('ThreeMapRenderer contract', () => {
     expect(() => normalizeRendererView(view)).toThrow(/440300.*GeoJSON/i);
   });
 
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
-    'rejects the non-finite region height %s',
-    (height) => {
-      const view = rendererView([{ ...region('440100'), height }]);
-
-      expect(() => normalizeRendererView(view)).toThrow(/440100.*finite height/i);
-    }
-  );
-
   it('accepts GeoJSON features that are absent from the business regions', () => {
     const view = rendererView([region('440100')]);
 
@@ -83,7 +74,7 @@ describe('ThreeMapRenderer contract', () => {
     }));
   });
 
-  it('keeps tiny MultiPolygon members visible without full temperature extrusion', () => {
+  it('keeps tiny MultiPolygon members visible without business height input', () => {
     const renderer = rendererPrototypeHarness();
     const view = {
       geoJson: {
@@ -100,12 +91,51 @@ describe('ThreeMapRenderer contract', () => {
           }
         }]
       },
-      regions: [region('460000', { height: 0.65 })]
+      regions: [region('460000')]
     };
 
     renderer.setScope(view);
 
-    expect(renderer.createdMeshes.map((mesh) => mesh.userData.height)).toEqual([0.65, 0]);
+    expect(renderer.meshOptions).toHaveLength(2);
+    expect(renderer.meshOptions.every((options) => !Object.hasOwn(options, 'height'))).toBe(true);
+  });
+
+  it('uses the same shallow depth for hot and cold regions', () => {
+    const renderer = Object.assign(Object.create(ThreeMapRenderer.prototype), {
+      renderer: { shadowMap: { enabled: true } }
+    });
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.lineTo(4, 0);
+    shape.lineTo(4, 3);
+    shape.lineTo(0, 3);
+
+    const hot = renderer.createRegionMesh({
+      shape,
+      adcode: '460000',
+      color: '#dd4b39',
+      interactive: true
+    });
+    const cold = renderer.createRegionMesh({
+      shape,
+      adcode: '110000',
+      color: '#2878c8',
+      interactive: true
+    });
+    hot.geometry.computeBoundingBox();
+    cold.geometry.computeBoundingBox();
+
+    expect(hot.geometry.boundingBox.max.z).toBeCloseTo(0.18, 5);
+    expect(cold.geometry.boundingBox.max.z).toBeCloseTo(0.18, 5);
+
+    hot.geometry.dispose();
+    hot.material.dispose();
+    hot.children[0].geometry.dispose();
+    hot.children[0].material.dispose();
+    cold.geometry.dispose();
+    cold.material.dispose();
+    cold.children[0].geometry.dispose();
+    cold.children[0].material.dispose();
   });
 
   it('draws administrative boundaries only on the top face of extruded regions', () => {
@@ -117,13 +147,12 @@ describe('ThreeMapRenderer contract', () => {
     shape.lineTo(4, 0);
     shape.lineTo(4, 3);
     shape.lineTo(0, 3);
-    const depth = 1;
+    const depth = 0.18;
 
     const mesh = renderer.createRegionMesh({
       shape,
       adcode: '440100',
       color: '#f97316',
-      height: depth - 0.25,
       interactive: true
     });
     const boundary = mesh.children.find((child) => child.isLineSegments);
@@ -301,9 +330,7 @@ function rendererView(regions) {
 function region(adcode, overrides = {}) {
   return {
     adcode,
-    temperature: 30,
     color: '#e95d39',
-    height: 1.5,
     selected: false,
     ...overrides
   };
@@ -348,6 +375,7 @@ function rendererPrototypeHarness() {
   scene.add(mapGroup);
   const renderer = Object.assign(Object.create(ThreeMapRenderer.prototype), {
     createdMeshes: [],
+    meshOptions: [],
     regionMeshes: new Map(),
     mapGroup,
     scene,
@@ -357,13 +385,14 @@ function rendererPrototypeHarness() {
         memory: { geometries: 0, textures: 0 }
       }
     },
-    createRegionMesh: ({ adcode, height, interactive }) => {
+    createRegionMesh: (options) => {
+      const { adcode, interactive } = options;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
       mesh.userData.adcode = adcode;
-      mesh.userData.height = height;
       mesh.userData.interactive = interactive;
       vi.spyOn(mesh.geometry, 'dispose');
       vi.spyOn(mesh.material, 'dispose');
+      renderer.meshOptions.push(options);
       renderer.createdMeshes.push(mesh);
       return mesh;
     },

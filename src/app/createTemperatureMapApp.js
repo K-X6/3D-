@@ -2,7 +2,6 @@ import { renderDashboard } from '../ui/mapDashboard.js';
 import { createInitialMapState, reduceMapState } from '../state/mapState.js';
 import {
   aggregateTemperature,
-  getRelativeTemperatureHeight,
   getTemperatureColor,
   summarizeVisibleRegions
 } from '../weather/temperatureMetrics.js';
@@ -335,15 +334,11 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
     const nodes = tree.getChildren(scopeAdcode);
     const aggregates = nodes.map(buildRegionAggregate);
     const summary = summarizeVisibleRegions(aggregates);
-    const rankedTemperatures = summary.ranked.map((region) => region.temperature);
-    const minimum = rankedTemperatures.length ? Math.min(...rankedTemperatures) : null;
-    const maximum = rankedTemperatures.length ? Math.max(...rankedTemperatures) : null;
     const regions = aggregates.map((region) => {
       const displayTemperature = region.status === 'available' ? region.temperature : null;
       return Object.freeze({
         ...region,
         color: getTemperatureColor(displayTemperature),
-        height: getRelativeTemperatureHeight(displayTemperature, minimum, maximum),
         selected: region.adcode === state.selectedAdcode
       });
     });
