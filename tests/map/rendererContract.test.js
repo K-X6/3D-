@@ -83,6 +83,42 @@ describe('ThreeMapRenderer contract', () => {
     }));
   });
 
+  it('keeps the committed scope when a later scope fails during mesh construction', () => {
+    const renderer = rendererPrototypeHarness();
+    renderer.setScope(rendererView([region('440100')]));
+    renderer.selectedAdcode = '440100';
+
+    const committedGroup = renderer.mapGroup;
+    const committedIndex = renderer.regionMeshes;
+    const committedMesh = committedIndex.get('440100')[0];
+    const committedGeometryDispose = vi.spyOn(committedMesh.geometry, 'dispose');
+    const committedMaterialDispose = vi.spyOn(committedMesh.material, 'dispose');
+    renderer.createdMeshes.length = 0;
+
+    const failingView = {
+      geoJson: {
+        type: 'FeatureCollection',
+        features: [
+          polygonFeature('440100'),
+          degeneratePolygonFeature('440200')
+        ]
+      },
+      regions: [region('440100')]
+    };
+
+    expect(() => renderer.setScope(failingView)).toThrow(/three distinct points/i);
+
+    const temporaryMesh = renderer.createdMeshes[0];
+    expect(renderer.mapGroup).toBe(committedGroup);
+    expect(renderer.regionMeshes).toBe(committedIndex);
+    expect(renderer.selectedAdcode).toBe('440100');
+    expect(renderer.scene.children).toContain(committedGroup);
+    expect(committedGeometryDispose).not.toHaveBeenCalled();
+    expect(committedMaterialDispose).not.toHaveBeenCalled();
+    expect(temporaryMesh.geometry.dispose).toHaveBeenCalledOnce();
+    expect(temporaryMesh.material.dispose).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ['right', 2],
     ['middle', 1]
@@ -220,11 +256,31 @@ function polygonFeature(adcode, longitudeOffset = 0) {
   };
 }
 
+function degeneratePolygonFeature(adcode) {
+  return {
+    type: 'Feature',
+    properties: { adcode },
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[
+        [113, 23],
+        [113, 23],
+        [114, 24],
+        [113, 23]
+      ]]
+    }
+  };
+}
+
 function rendererPrototypeHarness() {
+  const scene = new THREE.Scene();
+  const mapGroup = new THREE.Group();
+  scene.add(mapGroup);
   const renderer = Object.assign(Object.create(ThreeMapRenderer.prototype), {
+    createdMeshes: [],
     regionMeshes: new Map(),
-    mapGroup: new THREE.Group(),
-    scene: { add: vi.fn() },
+    mapGroup,
+    scene,
     renderer: {
       info: {
         render: { triangles: 0, calls: 0 },
@@ -232,16 +288,18 @@ function rendererPrototypeHarness() {
       }
     },
     createRegionMesh: ({ adcode, interactive }) => {
-      const mesh = new THREE.Object3D();
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
       mesh.userData.adcode = adcode;
       mesh.userData.interactive = interactive;
+      vi.spyOn(mesh.geometry, 'dispose');
+      vi.spyOn(mesh.material, 'dispose');
+      renderer.createdMeshes.push(mesh);
       return mesh;
     },
     fitCameraToMap: vi.fn(),
     requestRender: vi.fn(),
     setSelection: vi.fn()
   });
-  renderer.releaseMapGroup = () => renderer.regionMeshes.clear();
   return renderer;
 }
 

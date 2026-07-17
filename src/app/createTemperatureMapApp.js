@@ -42,6 +42,7 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
   let searchOpen = false;
   let searchQuery = '';
   let searchResults = [];
+  let detailsOpen = true;
   let announcement = '正在加载全国地图。';
 
   const renderer = rendererFactory({
@@ -60,7 +61,8 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
     targetPath: [ROOT_ADCODE],
     operation: 'startup',
     announcementText: '正在加载全国地图。',
-    startup: true
+    startup: true,
+    rejectOnFailure: true
   });
 
   return Object.freeze({
@@ -99,6 +101,7 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
         searchOpen,
         searchQuery,
         searchResults,
+        detailsOpen,
         announcement
       },
       onIntent: handleIntent
@@ -120,6 +123,7 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
         return navigate({
           targetPath,
           operation: 'drill-down',
+          focusReturnTarget: { type: 'drill', adcode: intent.adcode, targetPath },
           announcementText: `正在进入${tree.getNode(intent.adcode)?.name ?? '目标地区'}。`
         });
       }
@@ -131,6 +135,7 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
         return navigate({
           targetPath,
           operation: 'back',
+          focusReturnTarget: { type: 'back' },
           announcementText: `正在返回${tree.getNode(targetPath.at(-1))?.name ?? '上级地区'}。`
         });
       }
@@ -140,6 +145,7 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
         return navigate({
           targetPath: intent.targetPath,
           operation: 'breadcrumb',
+          focusReturnTarget: { type: 'breadcrumb', targetPath: intent.targetPath },
           announcementText: `正在返回${tree.getNode(intent.targetPath.at(-1))?.name ?? '所选层级'}。`
         });
 
@@ -193,7 +199,12 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
 
       case 'RETRY':
         stopCruise();
-        return failedNavigation ? navigate({ ...failedNavigation }) : undefined;
+        return failedNavigation ? navigate({ ...failedNavigation, rejectOnFailure: false }) : undefined;
+
+      case 'DETAILS_TOGGLE':
+        detailsOpen = Boolean(intent.open);
+        render();
+        return undefined;
 
       default:
         return undefined;
@@ -224,7 +235,9 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
     focusAdcode = null,
     operation,
     announcementText,
-    startup = false
+    startup = false,
+    rejectOnFailure = false,
+    focusReturnTarget = null
   }) {
     if (destroyed) return;
     const normalizedPath = targetPath.map(String);
@@ -232,12 +245,13 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
 
     activeNavigation?.controller.abort();
     const controller = new AbortController();
-    dispatch({ type: 'NAVIGATE_START', targetPath: normalizedPath, focusReturnTarget: null });
+    dispatch({ type: 'NAVIGATE_START', targetPath: normalizedPath, focusReturnTarget });
     const navigationId = state.navigationId;
     activeNavigation = { controller, navigationId };
     failedNavigation = null;
     announcement = announcementText;
     render();
+    restoreNavigationFocus(focusReturnTarget, 'pending');
 
     try {
       const loadedMap = await mapRepository.loadScope(targetAdcode, { signal: controller.signal });
@@ -260,7 +274,11 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
         ? `已定位${tree.getNode(selectedAdcode)?.name ?? '目标地区'}。`
         : `${tree.getNode(targetAdcode)?.name ?? '目标地区'}地图加载完成。`;
       render();
-      if (selectedAdcode) focusRegionListEntry(selectedAdcode);
+      if (selectedAdcode) {
+        focusRegionListEntry(selectedAdcode);
+      } else {
+        restoreNavigationFocus(focusReturnTarget, 'success');
+      }
       if (startup) root.dataset.appReady = 'true';
     } catch (error) {
       if (destroyed || navigationId !== state.navigationId || error?.name === 'AbortError') return;
@@ -281,11 +299,14 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
         focusAdcode,
         operation,
         announcementText,
-        startup
+        startup,
+        focusReturnTarget,
+        rejectOnFailure: false
       };
       announcement = message;
       render();
-      if (startup) throw error;
+      restoreNavigationFocus(focusReturnTarget, 'failure');
+      if (rejectOnFailure) throw error;
     }
   }
 
@@ -392,10 +413,28 @@ export function createTemperatureMapApp({ root, tree, weatherByAdcode, mapReposi
     queueMicrotask(() => dashboardRoot.querySelector(`[data-region-select="${adcode}"]`)?.focus());
   }
 
+  function restoreNavigationFocus(target, phase) {
+    if (!target) return;
+    queueMicrotask(() => {
+      let selector;
+      if (target.type === 'back') {
+        selector = '[data-action="back"]';
+      } else if (target.type === 'breadcrumb') {
+        selector = `[data-breadcrumb-path="${target.targetPath.join(',')}"]`;
+      } else if (target.type === 'drill' && phase === 'success') {
+        selector = `[data-breadcrumb-path="${target.targetPath.join(',')}"]`;
+      } else if (target.type === 'drill') {
+        selector = `[data-region-drill="${target.adcode}"]`;
+      }
+      dashboardRoot.querySelector(selector)?.focus();
+    });
+  }
+
   function getDebugState() {
     const debugState = {
       ...state,
       reducedMotion,
+      detailsOpen,
       currentScope: currentScope ? {
         adcode: currentScope.adcode,
         provenance: currentScope.provenance,

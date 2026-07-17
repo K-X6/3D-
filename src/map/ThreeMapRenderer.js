@@ -102,14 +102,13 @@ export class ThreeMapRenderer {
 
   setScope(view) {
     const normalizedView = normalizeRendererView(view);
-    this.releaseMapGroup();
-
     const projection = createMapProjection(normalizedView.geoJson);
     const regions = new Map(
       normalizedView.regions.map((region) => [String(region.adcode), region])
     );
     const nextGroup = new THREE.Group();
     nextGroup.name = 'administrative-map';
+    const nextRegionMeshes = new Map();
 
     try {
       for (const feature of normalizedView.geoJson.features) {
@@ -127,26 +126,43 @@ export class ThreeMapRenderer {
         }));
 
         for (const mesh of meshes) nextGroup.add(mesh);
-        const existingMeshes = this.regionMeshes.get(adcode);
+        const existingMeshes = nextRegionMeshes.get(adcode);
         if (existingMeshes) {
           existingMeshes.push(...meshes);
         } else {
-          this.regionMeshes.set(adcode, meshes);
+          nextRegionMeshes.set(adcode, meshes);
         }
       }
     } catch (error) {
       disposeObjectResources(nextGroup);
-      this.regionMeshes.clear();
+      nextGroup.clear();
       throw error;
     }
 
-    this.mapGroup = nextGroup;
-    this.scene.add(nextGroup);
+    this.commitScope(nextGroup, nextRegionMeshes);
     this.fitCameraToMap();
 
     const selectedRegion = normalizedView.regions.find((region) => region.selected);
     this.setSelection(selectedRegion?.adcode ?? null);
     this.requestRender();
+  }
+
+  commitScope(nextGroup, nextRegionMeshes) {
+    const previousGroup = this.mapGroup;
+    const previousRegionMeshes = this.regionMeshes;
+
+    this.scene.remove(previousGroup);
+    this.mapGroup = nextGroup;
+    this.regionMeshes = nextRegionMeshes;
+    this.selectedAdcode = null;
+    this.cameraGoal = null;
+    this.defaultView = null;
+    this.selectionAnimating = false;
+    this.scene.add(nextGroup);
+
+    disposeObjectResources(previousGroup);
+    previousGroup.clear();
+    previousRegionMeshes.clear();
   }
 
   setSelection(adcode) {
@@ -297,17 +313,6 @@ export class ThreeMapRenderer {
     boundary.renderOrder = 2;
     mesh.add(boundary);
     return mesh;
-  }
-
-  releaseMapGroup() {
-    this.scene.remove(this.mapGroup);
-    disposeObjectResources(this.mapGroup);
-    this.mapGroup.clear();
-    this.regionMeshes.clear();
-    this.selectedAdcode = null;
-    this.cameraGoal = null;
-    this.defaultView = null;
-    this.selectionAnimating = false;
   }
 
   fitCameraToMap({ applyView = true } = {}) {

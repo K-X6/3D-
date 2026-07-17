@@ -23,13 +23,14 @@ const TEMPERATURE_LEGEND_LABELS = [
 const ICONS = { Search, RotateCcw, Play, Pause, ChevronLeft, MapPin };
 
 export function renderDashboard({ root, model, onIntent }) {
+  const { contentRoot, liveRegion } = ensureDashboardRoots(root);
   const selectedRegion = model.regions.find((region) => region.adcode === model.selectedAdcode);
   const detailRegion = selectedRegion ?? model.summary.hottest ?? null;
   const canGoBack = model.committedPath.length > 1 && !model.loading;
   const sourceLabel = model.provenance?.mode === 'local-only' ? '本地地图文件' : '合成测试地图';
   const loadingLabel = model.loading ? '加载中' : model.error ? '更新失败' : '已更新';
 
-  root.innerHTML = `
+  contentRoot.innerHTML = `
     <header class="topbar">
       <div class="brand-block">
         <h1>中国实时温度地图</h1>
@@ -49,7 +50,7 @@ export function renderDashboard({ root, model, onIntent }) {
         <button class="icon-button" type="button" data-action="search-toggle" aria-label="搜索地区" title="搜索地区" aria-expanded="${model.searchOpen}">
           <i data-lucide="search"></i>
         </button>
-        <button class="icon-button" type="button" data-action="back" aria-label="返回上级" title="返回上级" ${canGoBack ? '' : 'disabled'}>
+        <button class="icon-button" type="button" data-action="back" aria-label="返回上级" title="返回上级" aria-disabled="${!canGoBack}">
           <i data-lucide="chevron-left"></i>
         </button>
         <button class="icon-button" type="button" data-action="reset" aria-label="重置地图视角" title="重置地图视角">
@@ -77,7 +78,8 @@ export function renderDashboard({ root, model, onIntent }) {
         <button
           type="button"
           data-breadcrumb-path="${escapeAttribute(model.committedPath.slice(0, index + 1).join(','))}"
-          ${index === model.pathNodes.length - 1 || model.loading ? 'disabled aria-current="page"' : ''}
+          aria-disabled="${index === model.pathNodes.length - 1 || model.loading}"
+          ${index === model.pathNodes.length - 1 ? 'aria-current="page"' : ''}
         >${escapeHtml(node.shortName || node.name)}</button>
       `).join('')}
     </nav>
@@ -97,11 +99,27 @@ export function renderDashboard({ root, model, onIntent }) {
     <p id="reduced-motion-note" class="sr-only">
       ${model.reducedMotion ? '已启用减少动态效果，自动巡游已禁用。' : ''}
     </p>
-    <p class="sr-only" aria-live="polite" aria-atomic="true">${escapeHtml(model.announcement)}</p>
   `;
 
+  liveRegion.textContent = model.announcement;
   createIcons({ icons: ICONS, attrs: { 'aria-hidden': 'true', width: 18, height: 18 } });
-  bindDashboardEvents(root, onIntent);
+  bindDashboardEvents(contentRoot, onIntent);
+}
+
+function ensureDashboardRoots(root) {
+  let contentRoot = root.querySelector(':scope > .dashboard-content');
+  let liveRegion = root.querySelector(':scope > [data-dashboard-live]');
+  if (contentRoot && liveRegion) return { contentRoot, liveRegion };
+
+  contentRoot = document.createElement('div');
+  contentRoot.className = 'dashboard-content';
+  liveRegion = document.createElement('p');
+  liveRegion.className = 'sr-only';
+  liveRegion.dataset.dashboardLive = 'true';
+  liveRegion.setAttribute('aria-live', 'polite');
+  liveRegion.setAttribute('aria-atomic', 'true');
+  root.replaceChildren(contentRoot, liveRegion);
+  return { contentRoot, liveRegion };
 }
 
 function renderSearch(model) {
@@ -158,7 +176,7 @@ function renderDetailPanel({ detailRegion, model, sourceLabel }) {
     : 0;
 
   return `
-    <details class="detail-panel" open>
+    <details class="detail-panel" data-controller-open="${model.detailsOpen}" ${model.detailsOpen ? 'open' : ''}>
       <summary>
         <span class="detail-summary-title"><i data-lucide="map-pin"></i>${escapeHtml(detailTitle)}</span>
         <span class="detail-summary-value">${formatRegionTemperature(detailRegion)}</span>
@@ -237,7 +255,10 @@ function bindDashboardEvents(root, onIntent) {
     queueMicrotask(() => root.querySelector('#region-search')?.focus());
   });
 
-  root.querySelector('[data-action="back"]')?.addEventListener('click', () => onIntent({ type: 'BACK' }));
+  root.querySelector('[data-action="back"]')?.addEventListener('click', (event) => {
+    if (event.currentTarget.getAttribute('aria-disabled') === 'true') return;
+    onIntent({ type: 'BACK' });
+  });
   root.querySelector('[data-action="reset"]')?.addEventListener('click', () => {
     onIntent({ type: 'RESET_VIEW' });
     queueMicrotask(() => root.querySelector('[data-action="reset"]')?.focus());
@@ -249,10 +270,13 @@ function bindDashboardEvents(root, onIntent) {
   root.querySelector('[data-action="retry"]')?.addEventListener('click', () => onIntent({ type: 'RETRY' }));
 
   root.querySelectorAll('[data-breadcrumb-path]').forEach((button) => {
-    button.addEventListener('click', () => onIntent({
-      type: 'BREADCRUMB',
-      targetPath: button.dataset.breadcrumbPath.split(',')
-    }));
+    button.addEventListener('click', () => {
+      if (button.getAttribute('aria-disabled') === 'true') return;
+      onIntent({
+        type: 'BREADCRUMB',
+        targetPath: button.dataset.breadcrumbPath.split(',')
+      });
+    });
   });
 
   root.querySelectorAll('[data-region-select]').forEach((button) => {
@@ -286,6 +310,13 @@ function bindDashboardEvents(root, onIntent) {
 
   root.querySelectorAll('[data-search-result]').forEach((button) => {
     button.addEventListener('click', () => onIntent({ type: 'SEARCH_SELECT', adcode: button.dataset.searchResult }));
+  });
+
+  const detailPanel = root.querySelector('.detail-panel');
+  detailPanel?.addEventListener('toggle', () => {
+    const controllerOpen = detailPanel.dataset.controllerOpen === 'true';
+    if (detailPanel.open === controllerOpen) return;
+    onIntent({ type: 'DETAILS_TOGGLE', open: detailPanel.open });
   });
 }
 
