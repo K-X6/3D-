@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createMapManifest } from '../../src/map/mapManifest.js';
-import { auditMapDirectory } from '../../scripts/audit-map-package.mjs';
+import { auditMapDirectory, resolveMapFilePath } from '../../scripts/audit-map-package.mjs';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 const auditScript = fileURLToPath(new URL('../../scripts/audit-map-package.mjs', import.meta.url));
@@ -50,6 +50,25 @@ describe('audit map package CLI', () => {
     })).resolves.toMatchObject({ ok: true, checkedScopes: 1, issues: [] });
   });
 
+  it('reads nested published map package paths without flattening them', async () => {
+    const mapDirectory = await createTemporaryDirectory();
+    const geoJson = validMap(['440000']);
+    const contents = JSON.stringify(geoJson);
+    await mkdir(path.join(mapDirectory, 'guangdong'), { recursive: true });
+    await writeFile(path.join(mapDirectory, 'guangdong', '440000.json'), contents);
+    await writeFile(path.join(mapDirectory, '440000.json'), JSON.stringify(validMap(['110000'])));
+    const manifest = createMapManifest([publishedScope({
+      path: '/maps/published/guangdong/440000.json',
+      checksum: `sha256:${createHash('sha256').update(contents).digest('hex')}`
+    })]);
+
+    await expect(auditMapDirectory({
+      manifest,
+      mapDirectory,
+      requireComplete: true
+    })).resolves.toMatchObject({ ok: true, checkedScopes: 1, issues: [] });
+  });
+
   it('rejects a complete published map package when the checksum does not match', async () => {
     const mapDirectory = await createTemporaryDirectory();
     const geoJson = validMap(['440000']);
@@ -68,6 +87,14 @@ describe('audit map package CLI', () => {
       ok: false,
       issues: [expect.objectContaining({ code: 'checksum-mismatch', scopeAdcode: '100000' })]
     });
+  });
+
+  it('rejects non-normalized published paths before resolving files', () => {
+    expect(() => resolveMapFilePath(
+      'C:\\maps\\published',
+      publishedScope({ path: '/maps/published/../../assets/100000.json' }),
+      true
+    )).toThrow(/non-normalized published map path/i);
   });
 });
 

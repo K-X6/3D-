@@ -61,6 +61,18 @@ describe('production map boundary', () => {
     await expect(assertProductionMapBoundary(outputDirectory, { manifest })).rejects.toThrow('missing map file');
   });
 
+  it('rejects a published manifest entry with a path traversal segment', async () => {
+    const outputDirectory = await createOutputDirectory();
+    const manifest = createMapManifest([publishedScopeEntry({
+      path: '/maps/published/../../assets/100000.json',
+      checksum: checksumFor('{}')
+    })]);
+
+    await expect(assertProductionMapBoundary(outputDirectory, { manifest })).rejects.toThrow(
+      'non-normalized published map path'
+    );
+  });
+
   it('rejects a published GeoJSON file with a mismatched checksum', async () => {
     const outputDirectory = await createOutputDirectory();
     await writePublishedMap(outputDirectory, validMap(['440000']));
@@ -101,6 +113,17 @@ describe('production map boundary', () => {
 
     await expect(assertProductionMapBoundary(outputDirectory, { manifest })).resolves.toBeUndefined();
   });
+
+  it('accepts a nested published map package with a matching checksum', async () => {
+    const outputDirectory = await createOutputDirectory();
+    const contents = await writePublishedMap(outputDirectory, validMap(['440000']), 'guangdong/440000.json');
+    const manifest = createMapManifest([publishedScopeEntry({
+      path: '/maps/published/guangdong/440000.json',
+      checksum: checksumFor(contents)
+    })]);
+
+    await expect(assertProductionMapBoundary(outputDirectory, { manifest })).resolves.toBeUndefined();
+  });
 });
 
 async function createOutputDirectory() {
@@ -128,11 +151,11 @@ function publishedScopeEntry(overrides = {}) {
   };
 }
 
-async function writePublishedMap(outputDirectory, geoJson) {
-  const directory = path.join(outputDirectory, 'maps', 'published');
+async function writePublishedMap(outputDirectory, geoJson, relativePath = '100000.json') {
+  const directory = path.join(outputDirectory, 'maps', 'published', path.dirname(relativePath));
   const contents = JSON.stringify(geoJson);
   await mkdir(directory, { recursive: true });
-  await writeFile(path.join(directory, '100000.json'), contents);
+  await writeFile(path.join(outputDirectory, 'maps', 'published', relativePath), contents);
   return contents;
 }
 

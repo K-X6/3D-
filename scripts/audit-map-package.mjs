@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { localPrototypeMapManifest } from '../src/data/localPrototypeMapManifest.js';
 import { publishedMapManifest } from '../src/data/publishedMapManifest.js';
+import { getPublishedMapRelativePath } from '../src/map/mapManifest.js';
 import { auditMapPackage } from '../src/map/mapPackageAudit.js';
 
 export async function auditMapDirectory({ manifest, mapDirectory, requireComplete = false }) {
@@ -11,7 +12,7 @@ export async function auditMapDirectory({ manifest, mapDirectory, requireComplet
   const report = await auditMapPackage({
     manifest,
     loadGeoJson: async (scope) => {
-      const filePath = path.join(mapDirectory, path.basename(scope.path));
+      const filePath = resolveMapFilePath(mapDirectory, scope, requireComplete);
       try {
         const contents = await readFile(filePath);
         checksums.set(scope.scopeAdcode, `sha256:${createHash('sha256').update(contents).digest('hex')}`);
@@ -49,6 +50,18 @@ export async function runMapPackageAudit({ strict = false, rootDirectory = proce
   });
 
   return { mapDirectory, report, target: strict ? 'published' : 'prototype' };
+}
+
+export function resolveMapFilePath(mapDirectory, scope, requireComplete = false) {
+  const relativePath = requireComplete
+    ? getPublishedMapRelativePath(scope).replace(/^published\//, '')
+    : path.basename(scope.path);
+  const filePath = path.resolve(mapDirectory, relativePath);
+  const relativeToDirectory = path.relative(path.resolve(mapDirectory), filePath);
+  if (relativeToDirectory.startsWith('..') || path.isAbsolute(relativeToDirectory)) {
+    throw new Error(`Map scope ${scope.scopeAdcode} resolves outside the audit directory`);
+  }
+  return filePath;
 }
 
 async function main() {

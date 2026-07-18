@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { publishedMapManifest } from '../src/data/publishedMapManifest.js';
-import { assertPublishedMapManifest } from '../src/map/mapManifest.js';
+import { assertPublishedMapManifest, getPublishedMapRelativePath } from '../src/map/mapManifest.js';
 import { assertScopeMatchesManifest, MapValidationError } from '../src/map/mapRepository.js';
 
 const FORBIDDEN_LITERAL = 'local-only';
@@ -75,7 +75,7 @@ async function assertPublishedMapFiles(root, manifest) {
 }
 
 function resolvePublishedMapPath(root, scope) {
-  const filePath = path.resolve(root, scope.path.replace(/^\//, ''));
+  const filePath = path.resolve(root, 'maps', getPublishedMapRelativePath(scope));
   const relativePath = path.relative(root, filePath);
   if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
     throw new Error(`Production map scope ${scope.scopeAdcode} resolves outside the production output`);

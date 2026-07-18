@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { assertPublishedMapManifest, createMapManifest } from '../../src/map/mapManifest.js';
+import {
+  assertPublishedMapManifest,
+  createMapManifest,
+  getPublishedMapRelativePath
+} from '../../src/map/mapManifest.js';
 
 const rootEntry = {
   scopeAdcode: '100000',
@@ -55,7 +59,10 @@ describe('map manifest', () => {
     ['is not publishable', { publishable: false }, /not publishable/i],
     ['does not use published mode', { mode: 'fixture' }, /published mode/i],
     ['does not use a published map path', { path: '/maps/local-only/100000.json' }, /published map path/i],
-    ['contains placeholder provenance', { license: 'unverified' }, /placeholder provenance.*license/i]
+    ['contains placeholder provenance', { license: 'unverified' }, /placeholder provenance.*license/i],
+    ['contains a parent segment', { path: '/maps/published/../100000.json' }, /non-normalized published map path/i],
+    ['contains a traversal segment', { path: '/maps/published/../../assets/100000.json' }, /non-normalized published map path/i],
+    ['contains a backslash', { path: '/maps/published/province\\100000.json' }, /non-normalized published map path/i]
   ])('rejects a production manifest scope that %s', (_description, overrides, message) => {
     const manifest = createMapManifest([{
       ...rootEntry,
@@ -72,4 +79,25 @@ describe('map manifest', () => {
 
     expect(() => assertPublishedMapManifest(manifest)).toThrow(message);
   });
+
+  it('returns a normalized relative published map path for nested packages', () => {
+    expect(getPublishedMapRelativePath(publishedEntry({
+      path: '/maps/published/guangdong/440000.json'
+    }))).toBe('published/guangdong/440000.json');
+  });
 });
+
+function publishedEntry(overrides = {}) {
+  return {
+    ...rootEntry,
+    path: '/maps/published/100000.json',
+    coverage: 'exact',
+    version: '2026-07-18',
+    source: 'national-boundary-authority',
+    license: 'CC-BY-4.0',
+    checksum: 'sha256:reviewed',
+    publishable: true,
+    mode: 'published',
+    ...overrides
+  };
+}

@@ -86,6 +86,7 @@ export function assertPublishedMapScope(scope) {
   if (typeof scope.path !== 'string' || !scope.path.startsWith(PUBLISHED_MAP_PATH_PREFIX)) {
     throw new Error(`Production map scope ${scopeAdcode} must use a published map path`);
   }
+  getPublishedMapRelativePath(scope);
 
   const placeholderField = PUBLISHABLE_PROVENANCE_FIELDS.find((field) => (
     typeof scope[field] !== 'string'
@@ -96,6 +97,25 @@ export function assertPublishedMapScope(scope) {
     throw new Error(`Production map scope ${scopeAdcode} has placeholder provenance: ${placeholderField}`);
   }
   return scope;
+}
+
+export function getPublishedMapRelativePath(scope) {
+  const scopeAdcode = String(scope?.scopeAdcode ?? 'unknown');
+  if (typeof scope?.path !== 'string' || !scope.path.startsWith(PUBLISHED_MAP_PATH_PREFIX)) {
+    throw new Error(`Production map scope ${scopeAdcode} must use a published map path`);
+  }
+
+  const relativePath = scope.path.slice('/maps/'.length);
+  if (
+    !relativePath
+    || relativePath.startsWith('/')
+    || relativePath.includes('\\')
+    || relativePath.split('/').some((segment) => !segment || segment === '.' || segment === '..')
+  ) {
+    throw new Error(`Production map scope ${scopeAdcode} has a non-normalized published map path`);
+  }
+
+  return relativePath;
 }
 
 export function isPublishedMapScopeEligible(scope) {
