@@ -1,7 +1,7 @@
 import { assertScopeMatchesManifest, MapValidationError } from './mapRepository.js';
 import { isPublishedMapScopeEligible } from './mapManifest.js';
 
-export async function auditMapPackage({ manifest, loadGeoJson }) {
+export async function auditMapPackage({ manifest, loadGeoJson, calculateChecksum }) {
   const issues = [];
   const scopes = manifest.listScopes();
 
@@ -25,6 +25,22 @@ export async function auditMapPackage({ manifest, loadGeoJson }) {
     if (!geoJson) {
       issues.push({ scopeAdcode: scope.scopeAdcode, code: 'missing-file' });
       continue;
+    }
+
+    if (scope.publishable && calculateChecksum) {
+      try {
+        const actualChecksum = await calculateChecksum(scope);
+        if (actualChecksum !== scope.checksum) {
+          issues.push({
+            scopeAdcode: scope.scopeAdcode,
+            code: 'checksum-mismatch',
+            message: `expected ${scope.checksum}, got ${actualChecksum ?? 'missing checksum'}`
+          });
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        issues.push({ scopeAdcode: scope.scopeAdcode, code: 'checksum-failed', message });
+      }
     }
 
     try {

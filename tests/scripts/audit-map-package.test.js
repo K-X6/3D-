@@ -49,6 +49,26 @@ describe('audit map package CLI', () => {
       requireComplete: true
     })).resolves.toMatchObject({ ok: true, checkedScopes: 1, issues: [] });
   });
+
+  it('rejects a complete published map package when the checksum does not match', async () => {
+    const mapDirectory = await createTemporaryDirectory();
+    const geoJson = validMap(['440000']);
+    const contents = JSON.stringify(geoJson);
+    await mkdir(mapDirectory, { recursive: true });
+    await writeFile(path.join(mapDirectory, '100000.json'), contents);
+    const manifest = createMapManifest([publishedScope({
+      checksum: `sha256:${createHash('sha256').update('different contents').digest('hex')}`
+    })]);
+
+    await expect(auditMapDirectory({
+      manifest,
+      mapDirectory,
+      requireComplete: true
+    })).resolves.toMatchObject({
+      ok: false,
+      issues: [expect.objectContaining({ code: 'checksum-mismatch', scopeAdcode: '100000' })]
+    });
+  });
 });
 
 async function runAudit(...args) {

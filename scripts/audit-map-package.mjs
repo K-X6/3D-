@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -6,17 +7,21 @@ import { publishedMapManifest } from '../src/data/publishedMapManifest.js';
 import { auditMapPackage } from '../src/map/mapPackageAudit.js';
 
 export async function auditMapDirectory({ manifest, mapDirectory, requireComplete = false }) {
+  const checksums = new Map();
   const report = await auditMapPackage({
     manifest,
     loadGeoJson: async (scope) => {
       const filePath = path.join(mapDirectory, path.basename(scope.path));
       try {
-        return JSON.parse(await readFile(filePath, 'utf8'));
+        const contents = await readFile(filePath);
+        checksums.set(scope.scopeAdcode, `sha256:${createHash('sha256').update(contents).digest('hex')}`);
+        return JSON.parse(contents.toString('utf8'));
       } catch (error) {
         if (error?.code === 'ENOENT') return null;
         return { type: 'invalid-json', features: null };
       }
-    }
+    },
+    calculateChecksum: (scope) => checksums.get(scope.scopeAdcode) ?? null
   });
 
   if (!requireComplete || report.checkedScopes > 0) return report;
