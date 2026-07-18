@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -52,6 +53,54 @@ describe('production map boundary', () => {
 
     await expect(assertProductionMapBoundary(outputDirectory, { manifest })).rejects.toThrow(message);
   });
+
+  it('rejects a published manifest entry whose GeoJSON file is missing', async () => {
+    const outputDirectory = await createOutputDirectory();
+    const manifest = createMapManifest([publishedScopeEntry({ checksum: checksumFor('{}') })]);
+
+    await expect(assertProductionMapBoundary(outputDirectory, { manifest })).rejects.toThrow('missing map file');
+  });
+
+  it('rejects a published GeoJSON file with a mismatched checksum', async () => {
+    const outputDirectory = await createOutputDirectory();
+    await writePublishedMap(outputDirectory, validMap(['440000']));
+    const manifest = createMapManifest([publishedScopeEntry({ checksum: checksumFor('different contents') })]);
+
+    await expect(assertProductionMapBoundary(outputDirectory, { manifest })).rejects.toThrow('checksum does not match');
+  });
+
+  it('rejects a published GeoJSON file with invalid coverage', async () => {
+    const outputDirectory = await createOutputDirectory();
+    const contents = await writePublishedMap(outputDirectory, validMap(['110000']));
+    const manifest = createMapManifest([publishedScopeEntry({ checksum: checksumFor(contents) })]);
+
+    await expect(assertProductionMapBoundary(outputDirectory, { manifest })).rejects.toThrow('missing child 440000');
+  });
+
+  it('rejects a published GeoJSON file with invalid geometry', async () => {
+    const outputDirectory = await createOutputDirectory();
+    const contents = await writePublishedMap(outputDirectory, {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: { adcode: '440000' },
+        geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1]]] }
+      }]
+    });
+    const manifest = createMapManifest([publishedScopeEntry({ checksum: checksumFor(contents) })]);
+
+    await expect(assertProductionMapBoundary(outputDirectory, { manifest })).rejects.toThrow(
+      'linear rings must contain at least four positions'
+    );
+  });
+
+  it('accepts a complete published map package with a matching checksum', async () => {
+    const outputDirectory = await createOutputDirectory();
+    const contents = await writePublishedMap(outputDirectory, validMap(['440000']));
+    const manifest = createMapManifest([publishedScopeEntry({ checksum: checksumFor(contents) })]);
+
+    await expect(assertProductionMapBoundary(outputDirectory, { manifest })).resolves.toBeUndefined();
+  });
 });
 
 async function createOutputDirectory() {
@@ -76,5 +125,37 @@ function publishedScopeEntry(overrides = {}) {
     publishable: true,
     mode: 'published',
     ...overrides
+  };
+}
+
+async function writePublishedMap(outputDirectory, geoJson) {
+  const directory = path.join(outputDirectory, 'maps', 'published');
+  const contents = JSON.stringify(geoJson);
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, '100000.json'), contents);
+  return contents;
+}
+
+function checksumFor(contents) {
+  return `sha256:${createHash('sha256').update(contents).digest('hex')}`;
+}
+
+function validMap(adcodes) {
+  return {
+    type: 'FeatureCollection',
+    features: adcodes.map((adcode, index) => ({
+      type: 'Feature',
+      properties: { adcode },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [[
+          [index, 0],
+          [index + 0.5, 0],
+          [index + 0.5, 0.5],
+          [index, 0.5],
+          [index, 0]
+        ]]
+      }
+    }))
   };
 }

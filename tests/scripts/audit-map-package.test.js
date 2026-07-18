@@ -1,10 +1,24 @@
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createMapManifest } from '../../src/map/mapManifest.js';
+import { auditMapDirectory } from '../../scripts/audit-map-package.mjs';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 const auditScript = fileURLToPath(new URL('../../scripts/audit-map-package.mjs', import.meta.url));
+const temporaryDirectories = [];
+
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, {
+    recursive: true,
+    force: true
+  })));
+});
 
 describe('audit map package CLI', () => {
   it('exits successfully for the incomplete prototype in normal mode', async () => {
@@ -13,10 +27,27 @@ describe('audit map package CLI', () => {
     expect(result.exitCode).toBe(0);
   });
 
-  it('exits nonzero for the incomplete prototype in strict mode', async () => {
+  it('exits nonzero for the current missing published package in strict mode', async () => {
     const result = await runAudit('--require-complete');
 
     expect(result.exitCode).not.toBe(0);
+  });
+
+  it('accepts a complete published map package from a temporary directory', async () => {
+    const mapDirectory = await createTemporaryDirectory();
+    const geoJson = validMap(['440000']);
+    const contents = JSON.stringify(geoJson);
+    await mkdir(mapDirectory, { recursive: true });
+    await writeFile(path.join(mapDirectory, '100000.json'), contents);
+    const manifest = createMapManifest([publishedScope({
+      checksum: `sha256:${createHash('sha256').update(contents).digest('hex')}`
+    })]);
+
+    await expect(auditMapDirectory({
+      manifest,
+      mapDirectory,
+      requireComplete: true
+    })).resolves.toMatchObject({ ok: true, checkedScopes: 1, issues: [] });
   });
 });
 
@@ -29,4 +60,49 @@ async function runAudit(...args) {
 
   const [exitCode] = await once(child, 'close');
   return { exitCode };
+}
+
+async function createTemporaryDirectory() {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'map-package-audit-'));
+  temporaryDirectories.push(directory);
+  return directory;
+}
+
+function publishedScope(overrides = {}) {
+  return {
+    scopeAdcode: '100000',
+    parentAdcode: null,
+    level: 'country',
+    path: '/maps/published/100000.json',
+    expectedChildAdcodes: ['440000'],
+    coverage: 'exact',
+    version: '2026-07-18',
+    crs: 'EPSG:4326',
+    source: 'national-boundary-authority',
+    license: 'CC-BY-4.0',
+    checksum: 'sha256:placeholder',
+    publishable: true,
+    mode: 'published',
+    ...overrides
+  };
+}
+
+function validMap(adcodes) {
+  return {
+    type: 'FeatureCollection',
+    features: adcodes.map((adcode, index) => ({
+      type: 'Feature',
+      properties: { adcode },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [[
+          [index, 0],
+          [index + 0.5, 0],
+          [index + 0.5, 0.5],
+          [index, 0.5],
+          [index, 0]
+        ]]
+      }
+    }))
+  };
 }
