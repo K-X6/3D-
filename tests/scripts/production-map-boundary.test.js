@@ -73,6 +73,18 @@ describe('production map boundary', () => {
     );
   });
 
+  it('rejects a published manifest entry with an encoded path traversal segment', async () => {
+    const outputDirectory = await createOutputDirectory();
+    const manifest = createMapManifest([publishedScopeEntry({
+      path: '/maps/published/%2e%2e/assets/100000.json',
+      checksum: checksumFor('{}')
+    })]);
+
+    await expect(assertProductionMapBoundary(outputDirectory, { manifest })).rejects.toThrow(
+      'non-normalized published map path'
+    );
+  });
+
   it('rejects a published GeoJSON file with a mismatched checksum', async () => {
     const outputDirectory = await createOutputDirectory();
     await writePublishedMap(outputDirectory, validMap(['440000']));
@@ -119,6 +131,17 @@ describe('production map boundary', () => {
     const contents = await writePublishedMap(outputDirectory, validMap(['440000']), 'guangdong/440000.json');
     const manifest = createMapManifest([publishedScopeEntry({
       path: '/maps/published/guangdong/440000.json',
+      checksum: checksumFor(contents)
+    })]);
+
+    await expect(assertProductionMapBoundary(outputDirectory, { manifest })).resolves.toBeUndefined();
+  });
+
+  it('accepts a published package directory that only starts with dots', async () => {
+    const outputDirectory = await createOutputDirectory();
+    const contents = await writePublishedMap(outputDirectory, validMap(['440000']), '..archive/100000.json');
+    const manifest = createMapManifest([publishedScopeEntry({
+      path: '/maps/published/..archive/100000.json',
       checksum: checksumFor(contents)
     })]);
 

@@ -69,6 +69,24 @@ describe('audit map package CLI', () => {
     })).resolves.toMatchObject({ ok: true, checkedScopes: 1, issues: [] });
   });
 
+  it('allows published package directories that only start with dots', async () => {
+    const mapDirectory = await createTemporaryDirectory();
+    const geoJson = validMap(['440000']);
+    const contents = JSON.stringify(geoJson);
+    await mkdir(path.join(mapDirectory, '..archive'), { recursive: true });
+    await writeFile(path.join(mapDirectory, '..archive', '100000.json'), contents);
+    const manifest = createMapManifest([publishedScope({
+      path: '/maps/published/..archive/100000.json',
+      checksum: `sha256:${createHash('sha256').update(contents).digest('hex')}`
+    })]);
+
+    await expect(auditMapDirectory({
+      manifest,
+      mapDirectory,
+      requireComplete: true
+    })).resolves.toMatchObject({ ok: true, checkedScopes: 1, issues: [] });
+  });
+
   it('rejects a complete published map package when the checksum does not match', async () => {
     const mapDirectory = await createTemporaryDirectory();
     const geoJson = validMap(['440000']);
@@ -93,6 +111,14 @@ describe('audit map package CLI', () => {
     expect(() => resolveMapFilePath(
       'C:\\maps\\published',
       publishedScope({ path: '/maps/published/../../assets/100000.json' }),
+      true
+    )).toThrow(/non-normalized published map path/i);
+  });
+
+  it('rejects encoded traversal before resolving files', () => {
+    expect(() => resolveMapFilePath(
+      'C:\\maps\\published',
+      publishedScope({ path: '/maps/published/%2e%2e/assets/100000.json' }),
       true
     )).toThrow(/non-normalized published map path/i);
   });

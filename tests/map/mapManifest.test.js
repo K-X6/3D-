@@ -62,7 +62,10 @@ describe('map manifest', () => {
     ['contains placeholder provenance', { license: 'unverified' }, /placeholder provenance.*license/i],
     ['contains a parent segment', { path: '/maps/published/../100000.json' }, /non-normalized published map path/i],
     ['contains a traversal segment', { path: '/maps/published/../../assets/100000.json' }, /non-normalized published map path/i],
-    ['contains a backslash', { path: '/maps/published/province\\100000.json' }, /non-normalized published map path/i]
+    ['contains a backslash', { path: '/maps/published/province\\100000.json' }, /non-normalized published map path/i],
+    ['contains an encoded traversal segment', { path: '/maps/published/%2e%2e/assets/100000.json' }, /non-normalized published map path/i],
+    ['contains an encoded slash', { path: '/maps/published/province%2f100000.json' }, /non-normalized published map path/i],
+    ['contains a malformed encoded segment', { path: '/maps/published/%E0%A4%A/100000.json' }, /non-normalized published map path/i]
   ])('rejects a production manifest scope that %s', (_description, overrides, message) => {
     const manifest = createMapManifest([{
       ...rootEntry,
@@ -84,6 +87,12 @@ describe('map manifest', () => {
     expect(getPublishedMapRelativePath(publishedEntry({
       path: '/maps/published/guangdong/440000.json'
     }))).toBe('published/guangdong/440000.json');
+  });
+
+  it('allows published package segment names that only start with dots', () => {
+    expect(getPublishedMapRelativePath(publishedEntry({
+      path: '/maps/published/..archive/100000.json'
+    }))).toBe('published/..archive/100000.json');
   });
 });
 

@@ -58,7 +58,11 @@ export function resolveMapFilePath(mapDirectory, scope, requireComplete = false)
     : path.basename(scope.path);
   const filePath = path.resolve(mapDirectory, relativePath);
   const relativeToDirectory = path.relative(path.resolve(mapDirectory), filePath);
-  if (relativeToDirectory.startsWith('..') || path.isAbsolute(relativeToDirectory)) {
+  if (
+    relativeToDirectory === '..'
+    || relativeToDirectory.startsWith(`..${path.sep}`)
+    || path.isAbsolute(relativeToDirectory)
+  ) {
     throw new Error(`Map scope ${scope.scopeAdcode} resolves outside the audit directory`);
   }
   return filePath;

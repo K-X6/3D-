@@ -105,17 +105,29 @@ export function getPublishedMapRelativePath(scope) {
     throw new Error(`Production map scope ${scopeAdcode} must use a published map path`);
   }
 
-  const relativePath = scope.path.slice('/maps/'.length);
+  const rawRelativePath = scope.path.slice('/maps/'.length);
+  let decodedSegments;
+  try {
+    decodedSegments = rawRelativePath.split('/').map((segment) => decodeURIComponent(segment));
+  } catch {
+    throw new Error(`Production map scope ${scopeAdcode} has a non-normalized published map path`);
+  }
   if (
-    !relativePath
-    || relativePath.startsWith('/')
-    || relativePath.includes('\\')
-    || relativePath.split('/').some((segment) => !segment || segment === '.' || segment === '..')
+    !rawRelativePath
+    || rawRelativePath.startsWith('/')
+    || rawRelativePath.includes('\\')
+    || decodedSegments.some((segment) => (
+      !segment
+      || segment === '.'
+      || segment === '..'
+      || segment.includes('/')
+      || segment.includes('\\')
+    ))
   ) {
     throw new Error(`Production map scope ${scopeAdcode} has a non-normalized published map path`);
   }
 
-  return relativePath;
+  return decodedSegments.join('/');
 }
 
 export function isPublishedMapScopeEligible(scope) {
